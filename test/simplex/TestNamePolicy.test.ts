@@ -202,6 +202,9 @@ describe('name policy', () => {
       await expect(reserve(f, ['heldname']))
         .toEmitEvent('ReservedNameSkipped')
         .withArgs({ name: 'heldname' })
+      expect(
+        await f.namePolicy.read.reservedNames([labelhash('heldname')]),
+      ).toBe(Reason.None)
     })
 
     it('skips a registered name the admin has unlisted', async () => {
@@ -213,6 +216,9 @@ describe('name policy', () => {
       await expect(reserve(f, ['community']))
         .toEmitEvent('ReservedNameSkipped')
         .withArgs({ name: 'community' })
+      expect(
+        await f.namePolicy.read.reservedNames([labelhash('community')]),
+      ).toBe(Reason.None)
     })
 
     it('reserves a community name that is registered or in its grace period', async () => {

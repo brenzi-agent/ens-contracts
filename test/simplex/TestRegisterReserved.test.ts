@@ -134,6 +134,7 @@ describe('registerReserved', () => {
     )
       .toEmitEvent('ReservedNameSkipped')
       .withArgs({ name: 'brandname' })
+    expect(await namePolicy.read.isReserved([labelhash('brandname')])).toBe(false)
   })
 
   it('the brand can then have records relayed without ever holding ETH', async () => {

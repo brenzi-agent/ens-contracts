@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AMPLE_ALLOWANCE,
+  commitUnderCommunityTerms,
   commitUnderGeneralTerms,
   COMMUNITY_TERMS,
   COMMUNITY_TERMS_LINK,
@@ -560,7 +561,7 @@ describe('community names', () => {
 
   describe('duration', () => {
     it('the sponsor registers a listed name for three years, not a second more', async () => {
-      const { controller, sponsor, namePolicy } = await load()
+      const { controller, sponsor } = await load()
       const tooLong = registration('community', bob.address, {
         duration: 3n * YEAR + 1n,
       })
@@ -574,10 +575,7 @@ describe('community names', () => {
       const reg = registration('community', bob.address, {
         duration: 3n * YEAR,
       })
-      await namePolicy.write.commitUnderCommunityTerms(
-        [await controller.read.makeCommitment([reg]), TERMS],
-        { account: bob },
-      )
+      await commitUnderCommunityTerms(connection, controller, reg, { account: bob })
       await sponsor.write.registerWithCredit(
         await signRegistration(connection, sponsor, reg),
         { account: registrar },
@@ -790,10 +788,9 @@ describe('community names', () => {
         MIN_REGISTRATION + GRACE_PERIOD + 1n,
       )
       const reg = communityFor(mallory.address)
-      await f.namePolicy.write.commitUnderCommunityTerms(
-        [await f.controller.read.makeCommitment([reg]), TERMS],
-        { account: mallory },
-      )
+      await commitUnderCommunityTerms(connection, f.controller, reg, {
+        account: mallory,
+      })
       await f.controller.write.register([reg], {
         account: mallory,
         value: 2n * YEAR_PRICE_USD,
@@ -874,10 +871,9 @@ describe('community names', () => {
       const reg = registration('community', alice.address, {
         resolver: f.resolver.address,
       })
-      await f.namePolicy.write.commitUnderCommunityTerms(
-        [await f.controller.read.makeCommitment([reg]), TERMS],
-        { account: alice },
-      )
+      await commitUnderCommunityTerms(connection, f.controller, reg, {
+        account: alice,
+      })
       await register(f.controller, reg)
       expect(await f.baseRegistrar.read.ownerOf([COMMUNITY_ID])).toBe(
         getAddress(alice.address),
