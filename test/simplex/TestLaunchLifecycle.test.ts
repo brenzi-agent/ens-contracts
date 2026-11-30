@@ -1314,12 +1314,16 @@ describe('launch lifecycle', () => {
       const held = 'freshname'
       const tokenId = BigInt(labelhash(held))
       // admin cannot re-register it
-      await namePolicy.write.addReservedNames([[held], TRADEMARK], { account: admin })
+      await expect(
+        namePolicy.write.addReservedNames([[held], TRADEMARK], { account: admin }),
+      )
+        .toEmitEvent('ReservedNameSkipped')
+        .withArgs({ name: held })
       await expect(
         namePolicy.write.registerReserved([held, admin.address, MIN_REGISTRATION], {
           account: admin,
         }),
-      ).toBeRevertedWithoutReason()
+      ).toBeRevertedWithCustomError('NameNotReserved')
       // nor reclaim it
       await expect(
         baseRegistrar.write.reclaim([tokenId, admin.address], {

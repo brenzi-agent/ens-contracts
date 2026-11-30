@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import {
   acceptGeneralTermsForRenewal,
   AMPLE_ALLOWANCE,
-  commitUnderGeneralTerms,
+  commitUnderCommunityTerms,
+  COMMUNITY_TERMS,
   deployNamesV2,
   MIN_REGISTRATION,
   node,
@@ -122,6 +123,19 @@ describe('registerReserved', () => {
     expect(await baseRegistrar.read.nameExpires([id])).toBe(before + YEAR)
   })
 
+  it('a general name cannot be reserved again once it is handed to its brand', async () => {
+    const { namePolicy } = await load()
+    await namePolicy.write.addReservedNames([['brandname'], TRADEMARK], { account: owner })
+    await namePolicy.write.registerReserved(['brandname', brand.address, MIN_REGISTRATION], {
+      account: owner,
+    })
+    await expect(
+      namePolicy.write.addReservedNames([['brandname'], TRADEMARK], { account: guardian }),
+    )
+      .toEmitEvent('ReservedNameSkipped')
+      .withArgs({ name: 'brandname' })
+  })
+
   it('the brand can then have records relayed without ever holding ETH', async () => {
     const { namePolicy, resolver } = await load()
     await namePolicy.write.addReservedNames([['relayable'], TRADEMARK], { account: owner })
@@ -181,7 +195,8 @@ describe('registerReserved', () => {
       reverseRecord: 0,
       referrer: `0x${'00'.repeat(32)}` as `0x${string}`,
     }
-    await commitUnderGeneralTerms(connection, controller, reg, { account: brand })
+    await namePolicy.write.addCommunityNames([['alreadyheld']], { account: owner })
+    await commitUnderCommunityTerms(connection, controller, reg, { account: brand })
     await controller.write.register([reg], {
       account: brand,
       value: 10n ** 21n,
@@ -222,9 +237,10 @@ describe('registerReserved', () => {
   })
 })
 
-describe('a disputed name', () => {
+describe('a disputed community name', () => {
   const disputed = async () => {
     const f = await load()
+    await f.namePolicy.write.addCommunityNames([['brandname']], { account: guardian })
     await f.namePolicy.write.addReservedNames([['brandname'], TRADEMARK], { account: owner })
     await f.namePolicy.write.registerReserved(['brandname', brand.address, MIN_REGISTRATION], {
       account: owner,
@@ -255,7 +271,10 @@ describe('a disputed name', () => {
     await namePolicy.write.removeReservedNames([['brandname']], { account: owner })
     const id = BigInt(labelhash('brandname'))
     const before = await baseRegistrar.read.nameExpires([id])
-    await acceptBrandnameRenewal(controller)
+    await namePolicy.write.acceptCommunityTermsForRenewal(
+      [id, before, YEAR, COMMUNITY_TERMS],
+      { account: brand },
+    )
     await renewBrandname(controller)
     expect(await baseRegistrar.read.nameExpires([id])).toBe(before + YEAR)
   })

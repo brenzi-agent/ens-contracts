@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   acceptGeneralTermsForRenewal,
+  commitUnderCommunityTerms,
   commitUnderGeneralTerms,
   COMMUNITY_TERMS,
   COMMUNITY_TERMS_LINK,
@@ -70,13 +71,32 @@ const policyWithNoReservations = ({ namePolicyImplementation }: Fixture) =>
 async function registerForAlice(
   { controller }: Fixture,
   reg: ReturnType<typeof registration>,
+  commitUnderTerms = commitUnderGeneralTerms,
 ) {
-  await commitUnderGeneralTerms(connection, controller, reg, { account: alice })
+  await commitUnderTerms(connection, controller, reg, { account: alice })
   await controller.write.register([reg], {
     account: alice,
     value: 2n * YEAR_PRICE_USD,
   })
 }
+
+async function registerCommunityNameForAlice(f: Fixture, label: string) {
+  await f.namePolicy.write.addCommunityNames([[label]], { account: guardian })
+  await registerForAlice(
+    f,
+    registration(label, alice.address),
+    commitUnderCommunityTerms,
+  )
+}
+
+const reserve = ({ namePolicy }: Fixture, labels: string[], account = guardian) =>
+  namePolicy.write.addReservedNames([labels, Reason.Trademark], { account })
+
+const renewForAlice = ({ controller }: Fixture, label: string) =>
+  controller.write.renew([label, YEAR, zeroHash], {
+    account: alice,
+    value: YEAR_PRICE_USD,
+  })
 
 async function lapseWithRecord(f: Fixture, label: string) {
   await registerForAlice(
@@ -134,6 +154,98 @@ describe('name policy', () => {
       )
       expect(await namePolicy.read.reservedNames([id])).toBe(Reason.None)
       expect(await namePolicy.read.communityNames([id])).toBe(true)
+    })
+  })
+
+  describe('addReservedNames', () => {
+    it('skips a general name that is registered or in its grace period, and reserves it once free', async () => {
+      const f = await load()
+      const id = labelhash('heldname')
+      const expectSkipped = async () => {
+        for (const account of [guardian, owner])
+          await expect(reserve(f, ['heldname'], account))
+            .toEmitEvent('ReservedNameSkipped')
+            .withArgs({ name: 'heldname' })
+        expect(await f.namePolicy.read.reservedNames([id])).toBe(Reason.None)
+      }
+      await registerForAlice(f, registration('heldname', alice.address))
+      await expectSkipped()
+      await connection.networkHelpers.time.increase(MIN_REGISTRATION + 1n)
+      await expectSkipped()
+
+      await connection.networkHelpers.time.increase(GRACE_PERIOD)
+      await expect(reserve(f, ['heldname']))
+        .toEmitEvent('ReservedNameAdded')
+        .withArgs({ name: 'heldname', reason: Reason.Trademark })
+      expect(await f.namePolicy.read.reservedNames([id])).toBe(Reason.Trademark)
+    })
+
+    it('leaves a registered general name renewable', async () => {
+      const f = await load()
+      const id = BigInt(labelhash('heldname'))
+      await registerForAlice(f, registration('heldname', alice.address))
+      await reserve(f, ['heldname'])
+      const before = await f.baseRegistrar.read.nameExpires([id])
+      await acceptGeneralTermsForRenewal(connection, f.controller, 'heldname', YEAR, {
+        account: alice,
+      })
+      await renewForAlice(f, 'heldname')
+      expect(await f.baseRegistrar.read.nameExpires([id])).toBe(before + YEAR)
+    })
+
+    it('skips a registered general name also after an attempt to list it', async () => {
+      const f = await load()
+      await registerForAlice(f, registration('heldname', alice.address))
+      await f.namePolicy.write.addCommunityNames([['heldname']], {
+        account: guardian,
+      })
+      await expect(reserve(f, ['heldname']))
+        .toEmitEvent('ReservedNameSkipped')
+        .withArgs({ name: 'heldname' })
+    })
+
+    it('skips a registered name the admin has unlisted', async () => {
+      const f = await load()
+      await registerCommunityNameForAlice(f, 'community')
+      await f.namePolicy.write.removeCommunityNames([['community']], {
+        account: owner,
+      })
+      await expect(reserve(f, ['community']))
+        .toEmitEvent('ReservedNameSkipped')
+        .withArgs({ name: 'community' })
+    })
+
+    it('reserves a community name that is registered or in its grace period', async () => {
+      for (const account of [guardian, owner])
+        for (const elapsed of [0n, MIN_REGISTRATION + 1n]) {
+          const f = await load()
+          await registerCommunityNameForAlice(f, 'community')
+          if (elapsed) await connection.networkHelpers.time.increase(elapsed)
+          await expect(reserve(f, ['community'], account))
+            .toEmitEvent('ReservedNameAdded')
+            .withArgs({ name: 'community', reason: Reason.Trademark })
+          await expect(renewForAlice(f, 'community')).toBeRevertedWithCustomError(
+            'NameReserved',
+          )
+        }
+    })
+
+    it('reserves the other names of a batch', async () => {
+      const f = await load()
+      await registerForAlice(f, registration('heldname', alice.address))
+      await registerCommunityNameForAlice(f, 'community')
+      await reserve(f, ['freename', 'heldname', 'community', 'otherfree'])
+      const reasons = await Promise.all(
+        ['freename', 'heldname', 'community', 'otherfree'].map((label) =>
+          f.namePolicy.read.reservedNames([labelhash(label)]),
+        ),
+      )
+      expect(reasons).toEqual([
+        Reason.Trademark,
+        Reason.None,
+        Reason.Trademark,
+        Reason.Trademark,
+      ])
     })
   })
 
@@ -343,17 +455,11 @@ describe('name policy', () => {
 
     it('renewal reads the reserved list of the current policy', async () => {
       const f = await load()
-      await registerForAlice(f, registration('heldname', alice.address))
-      await f.namePolicy.write.addReservedNames(
-        [['heldname'], Reason.Trademark],
-        { account: owner },
+      await registerCommunityNameForAlice(f, 'heldname')
+      await reserve(f, ['heldname'], owner)
+      await expect(renewForAlice(f, 'heldname')).toBeRevertedWithCustomError(
+        'NameReserved',
       )
-      const renew = () =>
-        f.controller.write.renew(['heldname', YEAR, zeroHash], {
-          account: alice,
-          value: YEAR_PRICE_USD,
-        })
-      await expect(renew()).toBeRevertedWithCustomError('NameReserved')
 
       const other = await connection.viem.getContractAt(
         'SimplexNamePolicy',
@@ -366,7 +472,7 @@ describe('name policy', () => {
       await acceptGeneralTermsForRenewal(connection, f.controller, 'heldname', YEAR, {
         account: alice,
       })
-      await renew()
+      await renewForAlice(f, 'heldname')
     })
 
     it('setNamePolicy reverts for zero and for a policy bound to another controller', async () => {

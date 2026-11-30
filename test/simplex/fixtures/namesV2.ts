@@ -649,6 +649,22 @@ export async function commitUnderGeneralTerms(
   )
 }
 
+export async function commitUnderCommunityTerms(
+  connection: NetworkConnection,
+  controller: any,
+  reg: any,
+  options: { account: any },
+) {
+  const namePolicy = await connection.viem.getContractAt(
+    'SimplexNamePolicy',
+    await controller.read.namePolicy(),
+  )
+  return namePolicy.write.commitUnderCommunityTerms(
+    [await controller.read.makeCommitment([reg]), COMMUNITY_TERMS],
+    options,
+  )
+}
+
 export async function signGeneralTermsAcceptance(
   connection: NetworkConnection,
   controller: any,
