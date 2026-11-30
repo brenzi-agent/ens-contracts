@@ -339,6 +339,7 @@ describe('launch lifecycle', () => {
         totalGas += (await publicClient.getTransactionReceipt({ hash })).gasUsed
       }
       const perName = totalGas / BigInt(APRIORI_COUNT)
+      console.log('gas per reserved name', perName)
       // recorded so the deployment plan's gas budget can be checked against it
       expect(perName).toBeLessThan(30000n)
       for (const label of ['brand0000', 'brand1499', 'brand2999']) {

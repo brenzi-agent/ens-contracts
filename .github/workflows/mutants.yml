@@ -1,0 +1,75 @@
+name: Mutants
+
+on:
+  push:
+    branches: ['ci/ab/reserve-registered-community']
+
+permissions:
+  contents: read
+
+jobs:
+  mutant:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant: [0, 1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: node .github/mutants.mjs ${{ matrix.mutant }}
+
+      - run: pnpm exec hardhat compile
+
+      - name: The tests fail on the mutant
+        env:
+          NODE_OPTIONS: --disable-warning=ExperimentalWarning
+        run: |
+          if pnpm exec vitest run test/simplex/TestNamePolicy.test.ts test/simplex/TestRegisterReserved.test.ts test/simplex/TestDisputePeriod.test.ts; then
+            echo "mutant ${{ matrix.mutant }} survived"
+            exit 1
+          fi
+
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec hardhat compile
+
+      - name: Runtime size of the policy
+        run: |
+          node -e "
+          const fs = require('fs');
+          const path = require('path');
+          const find = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? find(path.join(d, e.name)) : [path.join(d, e.name)]);
+          for (const f of find('artifacts').filter((p) => p.endsWith('/SimplexNamePolicy.json')))
+            console.log(f, (JSON.parse(fs.readFileSync(f)).deployedBytecode.length - 2) / 2);
+          "
+
+      - name: Gas per reserved name
+        env:
+          NODE_OPTIONS: --disable-warning=ExperimentalWarning
+        run: pnpm exec vitest run test/simplex/TestLaunchLifecycle.test.ts
