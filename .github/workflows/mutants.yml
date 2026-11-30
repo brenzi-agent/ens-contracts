@@ -1,6 +1,7 @@
 name: Mutants
 
 on:
+  workflow_dispatch:
   push:
     branches: ['ci/ab/reserve-registered-community']
 
