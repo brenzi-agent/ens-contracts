@@ -3,6 +3,7 @@ import { labelhash, namehash, zeroAddress, zeroHash } from 'viem'
 
 import {
   acceptGeneralTermsForRenewal,
+  commitUnderCommunityTerms,
   commitUnderGeneralTerms,
   deployBehindProxy,
   deployNamePolicy,
@@ -136,6 +137,7 @@ async function commitAndRegister(
   label: string,
   account: any,
   duration: bigint = REGISTRATION_TIME,
+  commitUnderTerms = commitUnderGeneralTerms,
 ) {
   const registration = {
     label,
@@ -147,7 +149,7 @@ async function commitAndRegister(
     reverseRecord: 0,
     referrer: zeroHash,
   }
-  await commitUnderGeneralTerms(connection, controller, registration, { account })
+  await commitUnderTerms(connection, controller, registration, { account })
   await testClient.increaseTime({ seconds: 601 })
   await testClient.mine({ blocks: 1 })
   const price = await controller.read.rentPrice([label, duration])
@@ -1298,7 +1300,14 @@ describe('SimplexController', () => {
 
     it('renew reverts NameReserved on a now-reserved name', async () => {
       const { controller, namePolicy } = await loadFixture()
-      await commitAndRegister(controller, 'reservedrenew', registrantAccount)
+      await namePolicy.write.addCommunityNames([['reservedrenew']], { account: ownerAccount })
+      await commitAndRegister(
+        controller,
+        'reservedrenew',
+        registrantAccount,
+        REGISTRATION_TIME,
+        commitUnderCommunityTerms,
+      )
       await namePolicy.write.addReservedNames([['reservedrenew'], TRADEMARK], { account: ownerAccount })
       const price = await controller.read.rentPrice(['reservedrenew', RENEWAL_TIME])
       await expect(

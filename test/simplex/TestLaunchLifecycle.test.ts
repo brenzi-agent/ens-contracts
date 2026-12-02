@@ -326,7 +326,7 @@ describe('launch lifecycle', () => {
 
   describe('2. the a-priori reservation — 3000 names, by the deploy key', () => {
     it(`reserves ${APRIORI_COUNT} names in batches of ${APRIORI_BATCH}`, async () => {
-      // A reserved name costs about 25k gas. The batch is 150 rather than the
+      // A reserved name costs under 30k gas. The batch is 150 rather than the
       // 300 the deployment plans, because Hardhat caps a transaction at 2^24 gas
       // against the *estimate*, and its estimator runs about 3x over actual for
       // a loop like this. The assertion below pins the real figure.
@@ -1314,12 +1314,16 @@ describe('launch lifecycle', () => {
       const held = 'freshname'
       const tokenId = BigInt(labelhash(held))
       // admin cannot re-register it
-      await namePolicy.write.addReservedNames([[held], TRADEMARK], { account: admin })
+      await expect(
+        namePolicy.write.addReservedNames([[held], TRADEMARK], { account: admin }),
+      )
+        .toEmitEvent('ReservedNameSkipped')
+        .withArgs({ name: held })
       await expect(
         namePolicy.write.registerReserved([held, admin.address, MIN_REGISTRATION], {
           account: admin,
         }),
-      ).toBeRevertedWithoutReason()
+      ).toBeRevertedWithCustomError('NameNotReserved')
       // nor reclaim it
       await expect(
         baseRegistrar.write.reclaim([tokenId, admin.address], {

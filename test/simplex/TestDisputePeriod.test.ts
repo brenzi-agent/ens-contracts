@@ -325,6 +325,23 @@ describe('dispute period', () => {
       expect(await f.resolver.read.text([node('freedname'), KEY])).toBe('')
     })
 
+    it('lets the guardian reserve a general name that is skipped before', async () => {
+      const f = await load()
+      const until = await sponsored(f, 'heldback')
+      const reserve = () =>
+        f.namePolicy.write.addReservedNames([['heldback'], Reason.Trademark], {
+          account: guardian,
+        })
+      await expect(reserve())
+        .toEmitEvent('ReservedNameSkipped')
+        .withArgs({ name: 'heldback' })
+      await unregister(f, 'heldback', until)
+      await expect(reserve())
+        .toEmitEvent('ReservedNameAdded')
+        .withArgs({ name: 'heldback', reason: Reason.Trademark })
+      expect(await f.controller.read.available(['heldback'])).toBe(false)
+    })
+
     it('writes a new dispute end at a sponsored registration after an unregistration', async () => {
       const f = await load()
       await unregister(f, 'secondsale', await sponsored(f, 'secondsale'))

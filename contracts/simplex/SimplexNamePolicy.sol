@@ -72,6 +72,7 @@ contract SimplexNamePolicy is INamePolicy {
         );
 
     event ReservedNameAdded(string name, Reason reason);
+    event ReservedNameSkipped(string name);
     event ReservedNameReasonChanged(string name, Reason reason);
     event ReservedNameRemoved(string name);
     event CommunityNameAdded(string name);
@@ -132,7 +133,7 @@ contract SimplexNamePolicy is INamePolicy {
         _;
     }
 
-    /// @notice Also stops the renewal of a registered name.
+    /// @notice Also stops the renewal of a registered community name.
     /// @param reason `Reason.None` is refused: it is the value that means "not
     ///        reserved", so it would make this function silently unreserve.
     function addReservedNames(
@@ -141,7 +142,15 @@ contract SimplexNamePolicy is INamePolicy {
     ) external onlyOwnerOrBeneficiary {
         if (reason == Reason.None) revert ReasonRequired();
         for (uint256 i = 0; i < names.length; ++i) {
-            _names[keccak256(bytes(names[i]))].reserved = reason;
+            bytes32 labelhash = keccak256(bytes(names[i]));
+            if (
+                !_names[labelhash].community &&
+                !registrar.available(uint256(labelhash))
+            ) {
+                emit ReservedNameSkipped(names[i]);
+                continue;
+            }
+            _names[labelhash].reserved = reason;
             emit ReservedNameAdded(names[i], reason);
         }
     }
