@@ -2,7 +2,8 @@ name: SimpleX tests
 
 on:
   push:
-    branches: [simplex]
+    branches: [simplex, 'ci/**']
+  workflow_dispatch:
   pull_request:
     branches: [simplex]
 
