@@ -1141,6 +1141,7 @@ describe('launch lifecycle', () => {
       await acceptGeneralTermsForRenewal(connection, controller, 'freshname', YEAR, {
         account: buyer,
       })
+      await passDisputePeriod(connection)
       await renew(buyer)
       expect(await baseRegistrar.read.nameExpires([tokenId])).toBe(before + YEAR)
     })
@@ -1330,6 +1331,12 @@ describe('launch lifecycle', () => {
           account: admin,
         }),
       ).toBeRevertedWithoutReason()
+      await expect(
+        controller.write.unregister(
+          [held, await baseRegistrar.read.disputeUntil([tokenId])],
+          { account: admin },
+        ),
+      ).toBeRevertedWithCustomErrorFrom(baseRegistrar, 'DisputePeriodOver')
       expect((await baseRegistrar.read.ownerOf([tokenId])).toLowerCase()).toBe(
         buyer.address.toLowerCase(),
       )

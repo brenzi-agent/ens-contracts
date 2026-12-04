@@ -24,6 +24,7 @@ import {
   implementationOf,
   MIN_REGISTRATION,
   node,
+  passDisputePeriod,
   proxyAdminOf,
   Reason,
   registration,
@@ -185,6 +186,7 @@ describe('name policy', () => {
       const id = BigInt(labelhash('heldname'))
       await registerForAlice(f, registration('heldname', alice.address))
       await reserve(f, ['heldname'])
+      await passDisputePeriod(connection)
       const before = await f.baseRegistrar.read.nameExpires([id])
       await acceptGeneralTermsForRenewal(connection, f.controller, 'heldname', YEAR, {
         account: alice,
@@ -478,6 +480,7 @@ describe('name policy', () => {
       await acceptGeneralTermsForRenewal(connection, f.controller, 'heldname', YEAR, {
         account: alice,
       })
+      await passDisputePeriod(connection)
       await renewForAlice(f, 'heldname')
     })
 
