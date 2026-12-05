@@ -215,7 +215,7 @@ describe('dispute period', () => {
   })
 
   describe('unregistration', () => {
-    it('is made by the guardian or the admin, before the end of the dispute period of either registration path', async () => {
+    it('is made by the guardian or the admin before the end of the dispute period of a sponsored or a paid registration', async () => {
       const f = await load()
       const byGuardian = await sponsored(f, 'byguardian')
       const byAdmin = await sponsored(f, 'byadmin')
@@ -241,6 +241,15 @@ describe('dispute period', () => {
           getAddress(alice.address),
         )
       }
+    })
+
+    it('leaves the payment of an ended paid registration in the controller', async () => {
+      const f = await load()
+      const until = await paid(f, 'refunded')
+      const balance = await publicClient.getBalance({ address: f.controller.address })
+      expect(balance).toBeGreaterThan(0n)
+      await unregister(f, 'refunded', until)
+      expect(await publicClient.getBalance({ address: f.controller.address })).toBe(balance)
     })
 
     it('ends the registration, its records and its subnames at once', async () => {
@@ -399,7 +408,7 @@ describe('dispute period', () => {
       expect(await f.ens.read.owner([node('soldearly')])).toBe(zeroAddress)
     })
 
-    it('refuses a renewal on both paths until the dispute period of either registration path ends', async () => {
+    it('refuses a renewal on each renewal path until the end of the dispute period of a sponsored or a paid registration', async () => {
       const f = await load()
       const renewals = {
         paid: (label: string) =>
