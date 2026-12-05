@@ -206,7 +206,11 @@ declaration order, so reordering them swaps the two lists; keep them unchanged
    the upgrade is unsafe, the signers and callers stop using it from the
    batch's proposal and use the successor from its execution; the sponsored
    paths are then interrupted until execution, for at least the timelock's
-   delay once a `TimelockController` owns the `ProxyAdmin`. The upgrade's plan
+   delay once a `TimelockController` owns the `ProxyAdmin`. The meaning of a
+   function is changed in place only where every caller already handles the
+   new meaning, and the terms that its users accept before a call are replaced
+   in the same batch by terms that state it, so that an acceptance of the
+   former terms is refused from the batch's execution. The upgrade's plan
    names the way and the owner approves it.
 
 ### Calls between the contracts of the stack
