@@ -427,7 +427,7 @@ contract SimplexController is
         uint256 totalPrice = price.base + price.premium;
         if (msg.value < totalPrice) revert InsufficientValue();
 
-        _registerCore(registration, labelhash, price, 0);
+        _registerCore(registration, labelhash, price, MIN_DISPUTE_DAYS * 1 days);
 
         if (msg.value > totalPrice) {
             (bool ok, ) = payable(msg.sender).call{value: msg.value - totalPrice}("");

@@ -100,13 +100,17 @@ async function paid(f: Fixture, label: string, holder: Account = alice) {
   await commitUnderGeneralTerms(connection, f.controller, reg, {
     account: holder,
   })
-  return timeOf(
-    await f.controller.write.register([reg], {
-      account: holder,
-      value: 2n * YEAR_PRICE_USD,
-    }),
-  )
+  const hash = await f.controller.write.register([reg], {
+    account: holder,
+    value: 2n * YEAR_PRICE_USD,
+  })
+  return (await timeOf(hash)) + MIN_DISPUTE_DAYS * DAY
 }
+
+const REGISTRATIONS = [
+  ['sponsored', sponsored],
+  ['paid', paid],
+] as const
 
 const unregister = (
   f: Fixture,
@@ -186,10 +190,14 @@ describe('dispute period', () => {
       })
     })
 
-    it('gives the payable path and registerReserved no dispute period', async () => {
+    it('stores the end of a payable registration 14 days after its block', async () => {
       const f = await load()
-      await paid(f, 'paidineth')
-      expect(await f.baseRegistrar.read.disputeUntil([id('paidineth')])).toBe(0n)
+      const until = await paid(f, 'paidineth')
+      expect(await f.baseRegistrar.read.disputeUntil([id('paidineth')])).toBe(until)
+    })
+
+    it('gives registerReserved no dispute period', async () => {
+      const f = await load()
       await f.namePolicy.write.addReservedNames(
         [['brandname'], Reason.Trademark],
         { account: guardian },
@@ -199,38 +207,49 @@ describe('dispute period', () => {
         { account: owner },
       )
       expect(await f.baseRegistrar.read.disputeUntil([id('brandname')])).toBe(0n)
-      for (const label of ['paidineth', 'brandname'])
-        await expect(unregister(f, label, 0n)).toBeRevertedWithCustomErrorFrom(
-          f.baseRegistrar,
-          'DisputePeriodOver',
-        )
+      await expect(unregister(f, 'brandname', 0n)).toBeRevertedWithCustomErrorFrom(
+        f.baseRegistrar,
+        'DisputePeriodOver',
+      )
     })
   })
 
   describe('unregistration', () => {
-    it('is made by the guardian or the admin, before the end of the dispute period', async () => {
+    it('is made by the guardian or the admin before the end of the dispute period of a sponsored or a paid registration', async () => {
       const f = await load()
       const byGuardian = await sponsored(f, 'byguardian')
       const byAdmin = await sponsored(f, 'byadmin')
-      const lastSecond = await sponsored(f, 'lastsecond')
-      const atEnd = await sponsored(f, 'atitsend')
       for (const account of [registrar, alice, carol])
         await expect(
           unregister(f, 'byguardian', byGuardian, account),
         ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
       await unregister(f, 'byguardian', byGuardian, guardian)
       await unregister(f, 'byadmin', byAdmin, owner)
-      await exactly(lastSecond - 1n)
-      await unregister(f, 'lastsecond', lastSecond, guardian, EXACT)
-      await exactly(atEnd)
-      await expect(
-        unregister(f, 'atitsend', atEnd, guardian, EXACT),
-      ).toBeRevertedWithCustomErrorFrom(f.baseRegistrar, 'DisputePeriodOver')
-      for (const label of ['byguardian', 'byadmin', 'lastsecond'])
+      for (const label of ['byguardian', 'byadmin'])
         expect(await f.baseRegistrar.read.nameExpires([id(label)])).toBe(0n)
-      expect(await f.baseRegistrar.read.ownerOf([id('atitsend')])).toBe(
-        getAddress(alice.address),
-      )
+      for (const [path, register] of REGISTRATIONS) {
+        const lastSecond = await register(f, `${path}lastsecond`)
+        const atEnd = await register(f, `${path}atitsend`)
+        await exactly(lastSecond - 1n)
+        await unregister(f, `${path}lastsecond`, lastSecond, guardian, EXACT)
+        await exactly(atEnd)
+        await expect(
+          unregister(f, `${path}atitsend`, atEnd, guardian, EXACT),
+        ).toBeRevertedWithCustomErrorFrom(f.baseRegistrar, 'DisputePeriodOver')
+        expect(await f.baseRegistrar.read.nameExpires([id(`${path}lastsecond`)])).toBe(0n)
+        expect(await f.baseRegistrar.read.ownerOf([id(`${path}atitsend`)])).toBe(
+          getAddress(alice.address),
+        )
+      }
+    })
+
+    it('leaves the payment of an ended paid registration in the controller', async () => {
+      const f = await load()
+      const until = await paid(f, 'refunded')
+      const balance = await publicClient.getBalance({ address: f.controller.address })
+      expect(balance).toBeGreaterThan(0n)
+      await unregister(f, 'refunded', until)
+      expect(await publicClient.getBalance({ address: f.controller.address })).toBe(balance)
     })
 
     it('ends the registration, its records and its subnames at once', async () => {
@@ -315,12 +334,12 @@ describe('dispute period', () => {
       })
       const sub = await withSubname(f, 'freedname')
       await unregister(f, 'freedname', until)
-      await paid(f, 'freedname', bob)
+      const paidUntil = await paid(f, 'freedname', bob)
       expect(await f.baseRegistrar.read.ownerOf([id('freedname')])).toBe(
         getAddress(bob.address),
       )
       expect(await f.baseRegistrar.read.balanceOf([alice.address])).toBe(0n)
-      expect(await f.baseRegistrar.read.disputeUntil([id('freedname')])).toBe(0n)
+      expect(await f.baseRegistrar.read.disputeUntil([id('freedname')])).toBe(paidUntil)
       expect(await f.subnameRegistrar.read.ownerOf([sub])).toBe(zeroAddress)
       expect(await f.resolver.read.text([node('freedname'), KEY])).toBe('')
     })
@@ -389,37 +408,39 @@ describe('dispute period', () => {
       expect(await f.ens.read.owner([node('soldearly')])).toBe(zeroAddress)
     })
 
-    it('refuses a renewal on both paths until the dispute period ends', async () => {
+    it('refuses a renewal on each renewal path until the end of the dispute period of a sponsored or a paid registration', async () => {
       const f = await load()
-      const paths = {
-        renewpaid: () =>
-          f.controller.write.renew(['renewpaid', YEAR, zeroHash], {
+      const renewals = {
+        paid: (label: string) =>
+          f.controller.write.renew([label, YEAR, zeroHash], {
             account: alice,
             value: YEAR_PRICE_USD,
             ...EXACT,
           }),
-        renewcredit: () =>
-          f.sponsor.write.renewWithCredit(['renewcredit', YEAR, zeroHash, alice.address], {
+        credit: (label: string) =>
+          f.sponsor.write.renewWithCredit([label, YEAR, zeroHash, alice.address], {
             account: registrar,
             ...EXACT,
           }),
       }
-      for (const [label, renew] of Object.entries(paths)) {
-        const until = await sponsored(f, label)
-        await acceptGeneralTermsForRenewal(connection, f.controller, label, YEAR, {
-          account: alice,
-        })
-        await exactly(until - 1n)
-        await expect(renew()).toBeRevertedWithCustomErrorFrom(
-          f.baseRegistrar,
-          'DisputePeriodNotOver',
-        )
-        await exactly(until)
-        await renew()
-        expect(await f.baseRegistrar.read.nameExpires([id(label)])).toBe(
-          until - MIN_DISPUTE_DAYS * DAY + MIN_REGISTRATION + YEAR,
-        )
-      }
+      for (const [path, register] of REGISTRATIONS)
+        for (const [renewal, renew] of Object.entries(renewals)) {
+          const label = `${path}renew${renewal}`
+          const until = await register(f, label)
+          await acceptGeneralTermsForRenewal(connection, f.controller, label, YEAR, {
+            account: alice,
+          })
+          await exactly(until - 1n)
+          await expect(renew(label)).toBeRevertedWithCustomErrorFrom(
+            f.baseRegistrar,
+            'DisputePeriodNotOver',
+          )
+          await exactly(until)
+          await renew(label)
+          expect(await f.baseRegistrar.read.nameExpires([id(label)])).toBe(
+            until - MIN_DISPUTE_DAYS * DAY + MIN_REGISTRATION + YEAR,
+          )
+        }
     })
 
     it('clears the default resolver although the holder points the name elsewhere', async () => {

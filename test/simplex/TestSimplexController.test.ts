@@ -7,6 +7,8 @@ import {
   commitUnderGeneralTerms,
   deployBehindProxy,
   deployNamePolicy,
+  MIN_DISPUTE_DAYS,
+  passDisputePeriod,
   proxyAdminOf,
 } from './fixtures/namesV2.js'
 import { DAY } from '../fixtures/constants.js'
@@ -1209,6 +1211,7 @@ describe('SimplexController', () => {
     it('renews a name and extends its expiry', async () => {
       const { controller, baseRegistrar } = await loadFixture()
       await commitAndRegister(controller, 'renewme', registrantAccount)
+      await passDisputePeriod(connection)
       const id = BigInt(labelhash('renewme'))
       const before = await baseRegistrar.read.nameExpires([id])
       const price = await controller.read.rentPrice(['renewme', RENEWAL_TIME])
@@ -1238,6 +1241,7 @@ describe('SimplexController', () => {
     it('renew accepts a year, which is too short to register with', async () => {
       const { controller, baseRegistrar } = await loadFixture()
       await commitAndRegister(controller, 'yearrenew', registrantAccount)
+      await passDisputePeriod(connection)
       const id = BigInt(labelhash('yearrenew'))
       const before = await baseRegistrar.read.nameExpires([id])
       const year = 365n * DAY
@@ -1285,6 +1289,7 @@ describe('SimplexController', () => {
     it('refunds excess value on renew', async () => {
       const { controller } = await loadFixture()
       await commitAndRegister(controller, 'renewexcess', registrantAccount)
+      await passDisputePeriod(connection)
       const balBefore = await publicClient.getBalance({ address: controller.address })
       const price = await controller.read.rentPrice(['renewexcess', RENEWAL_TIME])
       await acceptGeneralTermsForRenewal(connection, controller, 'renewexcess', RENEWAL_TIME, {
@@ -1368,12 +1373,14 @@ describe('SimplexController', () => {
     it('renew refuses to push the expiry more than three years out', async () => {
       const { controller } = await loadFixture()
       await commitAndRegister(controller, 'farrenew', registrantAccount)
-      const price = await controller.read.rentPrice(['farrenew', RENEWAL_TIME + DAY])
-      await acceptGeneralTermsForRenewal(connection, controller, 'farrenew', RENEWAL_TIME + DAY, {
+      await passDisputePeriod(connection)
+      const duration = RENEWAL_TIME + MIN_DISPUTE_DAYS * DAY + DAY
+      const price = await controller.read.rentPrice(['farrenew', duration])
+      await acceptGeneralTermsForRenewal(connection, controller, 'farrenew', duration, {
         account: registrantAccount,
       })
       await expect(
-        controller.write.renew(['farrenew', RENEWAL_TIME + DAY, zeroHash], {
+        controller.write.renew(['farrenew', duration, zeroHash], {
           account: registrantAccount,
           value: price.base,
         }),
@@ -1609,6 +1616,7 @@ describe('SimplexController', () => {
         account: rejecter.address,
         value: total, // exact — no refund, so register succeeds
       })
+      await passDisputePeriod(connection)
       const price = await controller.read.rentPrice(['renewfail', RENEWAL_TIME])
       await acceptGeneralTermsForRenewal(connection, controller, 'renewfail', RENEWAL_TIME, {
         account: rejecter.address,

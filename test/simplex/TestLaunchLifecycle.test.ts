@@ -1141,6 +1141,7 @@ describe('launch lifecycle', () => {
       await acceptGeneralTermsForRenewal(connection, controller, 'freshname', YEAR, {
         account: buyer,
       })
+      await passDisputePeriod(connection)
       await renew(buyer)
       expect(await baseRegistrar.read.nameExpires([tokenId])).toBe(before + YEAR)
     })
@@ -1310,7 +1311,7 @@ describe('launch lifecycle', () => {
       ).toBe('https://smp/after')
     })
 
-    it('no key can take a live name — the property the whole design rests on', async () => {
+    it('no key can take a live name after its dispute period — the property the whole design rests on', async () => {
       const held = 'freshname'
       const tokenId = BigInt(labelhash(held))
       // admin cannot re-register it
@@ -1330,6 +1331,11 @@ describe('launch lifecycle', () => {
           account: admin,
         }),
       ).toBeRevertedWithoutReason()
+      const until = await baseRegistrar.read.disputeUntil([tokenId])
+      expect(until).toBeGreaterThan(0n)
+      await expect(
+        controller.write.unregister([held, until], { account: admin }),
+      ).toBeRevertedWithCustomErrorFrom(baseRegistrar, 'DisputePeriodOver')
       expect((await baseRegistrar.read.ownerOf([tokenId])).toLowerCase()).toBe(
         buyer.address.toLowerCase(),
       )

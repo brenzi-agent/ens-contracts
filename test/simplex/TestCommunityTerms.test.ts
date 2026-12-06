@@ -22,6 +22,7 @@ import {
   GENERAL_TERMS,
   GENERAL_TERMS_LINK,
   MIN_REGISTRATION,
+  passDisputePeriod,
   registration,
   signIntent,
   signRegistration,
@@ -585,6 +586,7 @@ describe('community names', () => {
     it('the sponsor renews a listed name up to three years out, not further', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       await acceptRenewal(f, alice)
       await renewOnCredit(f.sponsor, alice.address)
       await acceptRenewal(f, alice)
@@ -972,6 +974,7 @@ describe('community names', () => {
     it('the holder accepts and renews once, and the event records the name, holder and terms', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       const before = await f.baseRegistrar.read.nameExpires([COMMUNITY_ID])
       await acceptRenewal(f, alice)
       const hash = await renewAs(f.controller, alice)
@@ -997,6 +1000,7 @@ describe('community names', () => {
     it("someone else's acceptance neither counts nor blocks the holder's", async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       await acceptRenewal(f, bob)
       await expect(renewAs(f.controller, bob)).toBeRevertedWithCustomErrorFrom(
         f.namePolicy,
@@ -1012,6 +1016,7 @@ describe('community names', () => {
     it('an acceptance is valid only for the duration it was made for', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       await acceptRenewal(f, alice, { duration: YEAR + DAY })
       await expect(
         renewAs(f.controller, alice),
@@ -1023,6 +1028,7 @@ describe('community names', () => {
     it('an acceptance is valid only for the term it was made in', async () => {
       const f = await load()
       await acceptAndRegister(f, GENERAL)
+      await passDisputePeriod(connection)
       await acceptRenewal(f, alice, { k: GENERAL })
       await acceptRenewal(f, alice, {
         k: GENERAL,
@@ -1043,6 +1049,7 @@ describe('community names', () => {
     it('the registrar cannot renew for the holder without the acceptance of that renewal', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       await expect(
         renewOnCredit(f.sponsor, alice.address),
       ).toBeRevertedWithCustomErrorFrom(f.namePolicy, 'TermsNotAccepted')
@@ -1057,6 +1064,7 @@ describe('community names', () => {
     it('new terms between acceptance and renewal require a new acceptance', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       await acceptRenewal(f, alice)
       await f.namePolicy.write.setCommunityTerms([NEW_TERMS_LINK], {
         account: owner,
@@ -1074,6 +1082,7 @@ describe('community names', () => {
     it('the registrar relays a signed acceptance and renews on credit for the holder only', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       const expires = await f.baseRegistrar.read.nameExpires([COMMUNITY_ID])
       await f.namePolicy.write.acceptCommunityTermsForRenewalWithSig(
         [
@@ -1100,6 +1109,7 @@ describe('community names', () => {
     it('an acceptance names the current expiry, so a signed one relayed after a renewal reverts', async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       const expires = await f.baseRegistrar.read.nameExpires([COMMUNITY_ID])
       await expect(
         acceptForRenewal(f.namePolicy, alice, { expires: expires + YEAR }),
@@ -1124,6 +1134,7 @@ describe('community names', () => {
     it("a transfer ends the former holder's renewals, and the new holder accepts its own", async () => {
       const f = await load()
       await acceptAndRegister(f)
+      await passDisputePeriod(connection)
       await acceptRenewal(f, alice)
       const offer = await offerToBob(f)
       await f.namePolicy.write.acceptCommunityTermsForClaim(
@@ -1318,6 +1329,7 @@ describe('terms of each kind', () => {
       it('renewal refuses an acceptance of the other terms', async () => {
         const f = await load()
         await acceptAndRegister(f, k)
+        await passDisputePeriod(connection)
         await acceptRenewal(f, alice, { k: other, id: k.id, hash: other.hash })
         await expect(
           renewAs(f.controller, alice, k),
