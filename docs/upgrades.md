@@ -227,7 +227,7 @@ declaration order, so reordering them swaps the two lists; keep them unchanged
 | `BaseRegistrarImplementation` | `SimplexController` | `available`, `nameExpires`, `registerWithLabel`, `renew`, `transferFrom`, `unregister` |
 | `BaseRegistrarImplementation` | `SimplexNamePolicy` | `available`, `registerWithLabel`, `transferFrom` |
 | `SimplexController` | `SimplexNamePolicy` | `owner`, `beneficiary`, `defaultResolver`, `wasDefaultResolver`, `commitments`, `maxCommitmentAge`, `commit`; `ens` and `tldNode` in its constructor |
-| `SimplexController` | `SimplexSponsor` | `beneficiary`, `rentPriceUSD`, `registerSponsored`, `renewSponsored` |
+| `SimplexController` | `SimplexSponsor` | `beneficiary`, `registerSponsored`, `renewSponsored` |
 | `SubnameRegistrar` | `BaseRegistrarImplementation`, as its subname hook | `onReregister`, `onExpiryChanged` |
 | `SubnameRegistrar` | `SimplexResolver`, through its wrapper slot | `ownerOf(uint256)` |
 | `SimplexResolver` | `SubnameRegistrar` | `clearSubnameRecords` |
@@ -393,12 +393,15 @@ upgrade as well.
 
 ## `SimplexSponsor`
 
-The sponsor (registrar allowances and `RegisterName` nonces) is deployed behind
+The sponsor (registrar credits and `RegisterName` nonces) is deployed behind
 its own `TransparentUpgradeableProxy`. Its constructor assigns only the immutable
 `controller`, so its proxy is deployed with empty `data`, and a function passed
 as `data` in an upgrade is guarded by `_proxyAdmin` alone. Its own variables
-are `registrarAllowance` (slot 0) and `nonces` (slot 1), and a new one is
-appended after them (invariant 1). The verifying contract of its EIP-712
+are `registrarAllowance` (slot 0), `nonces` (slot 1) and `registrarCredits`
+(slot 2), and a new one is appended after them (invariant 1).
+`registrarAllowance`, the allowances in attoUSD, is no longer read: the credits
+replaced it in a slot of their own, so that an upgrade to them starts every
+registrar at zero credits. The verifying contract of its EIP-712
 domain is `address(this)`, the proxy, so `DOMAIN_SEPARATOR` and signed
 `RegisterName` intents are unchanged by an upgrade that keeps its EIP-712
 constants (invariant 5). A sponsor at another

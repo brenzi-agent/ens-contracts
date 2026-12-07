@@ -3,7 +3,7 @@ pragma solidity ~0.8.26;
 
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 
-import {IETHRegistrarController, IPriceOracle} from "../ethregistrar/IETHRegistrarController.sol";
+import {IETHRegistrarController} from "../ethregistrar/IETHRegistrarController.sol";
 import {SimplexController} from "./SimplexController.sol";
 
 /// @title SimplexSponsor
@@ -23,27 +23,27 @@ contract SimplexSponsor {
         keccak256(
             "RegisterName(string label,address owner,uint256 duration,address resolver,bytes[] data,uint256 disputeDays,uint256 nonce,uint256 deadline)"
         );
+    uint256 private constant _YEAR = 365 days;
 
     SimplexController public immutable controller;
 
-    /// @dev Spending limit per registrar, in attoUSD. A sponsored registration or
-    ///      renewal deducts the name's own list price. Denominated in the unit the
-    ///      price list is configured in, so it does not move with the ETH price.
-    mapping(address => uint256) public registrarAllowance;
+    mapping(address => uint256) private registrarAllowance;
 
     /// @dev One counter per signer, consumed in order, so a signature cannot be
     ///      replayed and two intents cannot be reordered.
     mapping(address => uint256) public nonces;
 
-    event RegistrarAllowanceSet(address indexed registrar, uint256 allowanceUSD);
-    event RegistrarAllowanceSpent(
+    mapping(address => uint256) public registrarCredits;
+
+    event RegistrarCreditsSet(address indexed registrar, uint256 credits);
+    event RegistrarCreditsSpent(
         address indexed registrar,
-        uint256 spentUSD,
-        uint256 remainingUSD
+        uint256 spent,
+        uint256 remaining
     );
 
     error NotBeneficiary();
-    error InsufficientAllowance(uint256 required, uint256 available);
+    error InsufficientCredits(uint256 required, uint256 available);
     error SignatureExpired();
     error InvalidNonce();
     error InvalidSignature();
@@ -52,20 +52,20 @@ contract SimplexSponsor {
         controller = _controller;
     }
 
-    /// @notice Replace a registrar's spending limit, in attoUSD. Set, not add:
-    ///         zeroing it is the kill switch for a compromised registrar and must
-    ///         take one transaction.
-    function setRegistrarAllowance(
+    /// @notice Replace a registrar's credits, one for each year of a name. Set,
+    ///         not add: zeroing them is the kill switch for a compromised
+    ///         registrar and must take one transaction.
+    function setRegistrarCredits(
         address registrar,
-        uint256 allowanceUSD
+        uint256 credits
     ) external {
         if (msg.sender != controller.beneficiary()) revert NotBeneficiary();
-        registrarAllowance[registrar] = allowanceUSD;
-        emit RegistrarAllowanceSet(registrar, allowanceUSD);
+        registrarCredits[registrar] = credits;
+        emit RegistrarCreditsSet(registrar, credits);
     }
 
-    /// @notice Register with no value attached, spending the name's list price
-    ///         from the caller's allowance.
+    /// @notice Register with no value attached, spending a credit of the caller
+    ///         for each whole year of the duration.
     /// @param sig The owner's EIP-712 `RegisterName` signature, which covers the
     ///        label, the duration, the resolver, `data` and `disputeDays`, not the secret or referrer.
     ///        Not checked when the owner is the caller.
@@ -78,26 +78,19 @@ contract SimplexSponsor {
     ) external {
         if (registration.owner != msg.sender)
             _consumeIntent(registration, disputeDays, nonce, deadline, sig);
-        IPriceOracle.Price memory usd = controller.rentPriceUSD(
-            registration.label,
-            registration.duration
-        );
-        _spendAllowance(usd.base + usd.premium);
+        _spendCredits(registration.duration / _YEAR);
         controller.registerSponsored(registration, disputeDays);
     }
 
-    /// @notice Renew with no value attached, spending the name's list price
-    ///         from the caller's allowance.
+    /// @notice Renew with no value attached, spending a credit of the caller
+    ///         for each whole year of the duration.
     function renewWithCredit(
         string calldata label,
         uint256 duration,
         bytes32 referrer,
         address holder
     ) external {
-        // Base only, matching the payable `renew`, which charges `price.base`.
-        // The premium is the expired-name auction price and is owed on
-        // re-registration, never on renewing a name you already hold.
-        _spendAllowance(controller.rentPriceUSD(label, duration).base);
+        _spendCredits(duration / _YEAR);
         controller.renewSponsored(label, duration, referrer, holder);
     }
 
@@ -114,19 +107,19 @@ contract SimplexSponsor {
             );
     }
 
-    /// @dev Deduct `amountUSD` from the caller's spending limit. The beneficiary
-    ///      can zero that limit in one transaction, which is the kill switch for a
-    ///      compromised registrar, even when the price list quotes zero.
-    function _spendAllowance(uint256 amountUSD) private {
-        uint256 available = registrarAllowance[msg.sender];
-        if (available == 0 || amountUSD > available)
-            revert InsufficientAllowance(amountUSD, available);
+    /// @dev Deduct `credits` from the caller's credits. The beneficiary can zero
+    ///      them in one transaction, which is the kill switch for a compromised
+    ///      registrar, even for a duration under a year.
+    function _spendCredits(uint256 credits) private {
+        uint256 available = registrarCredits[msg.sender];
+        if (available == 0 || credits > available)
+            revert InsufficientCredits(credits, available);
         uint256 remaining;
         unchecked {
-            remaining = available - amountUSD;
+            remaining = available - credits;
         }
-        registrarAllowance[msg.sender] = remaining;
-        emit RegistrarAllowanceSpent(msg.sender, amountUSD, remaining);
+        registrarCredits[msg.sender] = remaining;
+        emit RegistrarCreditsSpent(msg.sender, credits, remaining);
     }
 
     /// @dev Verify the owner's signature, then spend the nonce.

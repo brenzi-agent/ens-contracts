@@ -3,7 +3,7 @@ import { labelhash, zeroAddress, zeroHash } from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   deployBehindProxy,
   deployNamePolicy,
   deployNamesV2,
@@ -63,8 +63,8 @@ async function fixture() {
     owner.address,
   )
   await controller.write.setSponsor([sponsor.address], { account: owner })
-  await sponsor.write.setRegistrarAllowance(
-    [registrar.address, AMPLE_ALLOWANCE],
+  await sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
   const { namePolicy } = await deployNamePolicy(

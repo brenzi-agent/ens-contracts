@@ -3,7 +3,7 @@ import { toFunctionSelector, zeroAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployNamesV2,
   registerWithCredit,
@@ -423,8 +423,8 @@ describe('SimplexPriceOracle', () => {
         beneficiary: guardian.address,
       })
       await f.controller.write.setPublicSalesOpen([true], { account: guardian })
-      await f.sponsor.write.setRegistrarAllowance(
-        [registrar.address, AMPLE_ALLOWANCE],
+      await f.sponsor.write.setRegistrarCredits(
+        [registrar.address, AMPLE_CREDITS],
         { account: guardian },
       )
       return f
@@ -466,7 +466,7 @@ describe('SimplexPriceOracle', () => {
       ).toBe(2n * after)
     })
 
-    it('the sponsored path spends the new price in attoUSD', async () => {
+    it('the sponsored path spends name-years, whatever the price list', async () => {
       const { controller, priceOracle, sponsor } = await loadStack()
       await priceOracle.write.setPrices([2n * CENTS, LAUNCH], { account: owner })
       // drop to five characters, the only length priced at $8
@@ -474,10 +474,8 @@ describe('SimplexPriceOracle', () => {
       const reg = registration('spons', alice.address)
       await commitUnderGeneralTerms(connection, controller, reg, { account: alice })
       await registerWithCredit(connection, sponsor, reg, { account: registrar })
-      expect(
-        await sponsor.read.registrarAllowance([registrar.address]),
-      ).toBe(
-        AMPLE_ALLOWANCE - 2n * 8n * USD, // five characters, so $8
+      expect(await sponsor.read.registrarCredits([registrar.address])).toBe(
+        AMPLE_CREDITS - 2n,
       )
     })
   })

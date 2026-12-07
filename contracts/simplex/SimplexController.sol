@@ -453,7 +453,7 @@ contract SimplexController is
         // this path, so the wei figure would be a quote rather than a payment —
         // and reading it would couple the sponsored flow to the ETH/USD feed,
         // which is the one dependency this path exists without. What was
-        // actually consumed is in the sponsor's `RegistrarAllowanceSpent`, in attoUSD.
+        // actually consumed is in the sponsor's `RegistrarCreditsSpent`, in name-years.
         _registerCore(registration, labelhash, IPriceOracle.Price(0, 0), disputeDays * 1 days);
     }
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   acceptGeneralTermsForRenewal,
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderCommunityTerms,
   COMMUNITY_TERMS,
   deployNamesV2,
@@ -257,7 +257,7 @@ describe('a disputed community name', () => {
 
   it('cannot be renewed on credit either', async () => {
     const { controller, sponsor } = await disputed()
-    await sponsor.write.setRegistrarAllowance([registrar.address, AMPLE_ALLOWANCE], {
+    await sponsor.write.setRegistrarCredits([registrar.address, AMPLE_CREDITS], {
       account: guardian,
     })
     await expect(

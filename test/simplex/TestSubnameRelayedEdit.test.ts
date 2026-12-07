@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   acceptGeneralTermsForClaim,
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployNamesV2,
   FAR_FUTURE,
@@ -32,7 +32,7 @@ async function fixture() {
     owner: owner.address,
     beneficiary: guardian.address,
   })
-  await f.sponsor.write.setRegistrarAllowance([registrar.address, AMPLE_ALLOWANCE], {
+  await f.sponsor.write.setRegistrarCredits([registrar.address, AMPLE_CREDITS], {
     account: guardian,
   })
   const reg = registration('twoldname', alice.address, {

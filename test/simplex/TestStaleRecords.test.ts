@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   acceptGeneralTermsForRenewal,
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployBehindProxy,
   deployNamesV2,
@@ -36,8 +36,8 @@ async function fixture() {
     owner: owner.address,
     beneficiary: guardian.address,
   })
-  await f.sponsor.write.setRegistrarAllowance(
-    [registrar.address, AMPLE_ALLOWANCE],
+  await f.sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
   await f.controller.write.setPublicSalesOpen([true], { account: owner })
@@ -212,7 +212,7 @@ describe('records do not survive re-registration', () => {
 
 /** Review fixes L1–L3: pricing and availability semantics. */
 describe('renewal and availability semantics', () => {
-  it('a renewal never owes the expired-name premium', async () => {
+  it('a renewal on credit spends a credit a year, whatever premium the oracle quotes', async () => {
     const { controller, dummyOracle, sponsor } = await load()
     // a premium oracle: startPremium high, so a recently-expired name carries one
     const premiumOracle = await connection.viem.deployContract(
@@ -233,7 +233,7 @@ describe('renewal and availability semantics', () => {
     // renewal must not
     await connection.networkHelpers.time.increase(Number(MIN_REGISTRATION + 1n))
 
-    const before = await sponsor.read.registrarAllowance([registrar.address])
+    const before = await sponsor.read.registrarCredits([registrar.address])
     await acceptGeneralTermsForRenewal(connection, controller, 'renewprem', YEAR, {
       account: victim,
     })
@@ -241,14 +241,9 @@ describe('renewal and availability semantics', () => {
       account: registrar,
     })
     const spent =
-      before - (await sponsor.read.registrarAllowance([registrar.address]))
+      before - (await sponsor.read.registrarCredits([registrar.address]))
 
-    const quote = await premiumOracle.read.priceUSD([
-      'renewprem',
-      0n,
-      YEAR,
-    ])
-    expect(spent).toBe(quote.base)
+    expect(spent).toBe(1n)
   })
 
   it('available() reports a reserved name as unavailable', async () => {

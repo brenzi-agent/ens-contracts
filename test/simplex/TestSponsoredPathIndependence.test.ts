@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   acceptGeneralTermsForRenewal,
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployNamesV2,
   passDisputePeriod,
@@ -29,8 +29,8 @@ async function fixture() {
     owner: owner.address,
     beneficiary: guardian.address,
   })
-  await f.sponsor.write.setRegistrarAllowance(
-    [registrar.address, AMPLE_ALLOWANCE],
+  await f.sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
   await f.controller.write.setPublicSalesOpen([true], { account: owner })
@@ -46,10 +46,9 @@ async function sponsoredRegister(controller: any, label: string) {
 }
 
 /**
- * The app-store flow must survive a failed ETH/USD feed. The allowance is
- * denominated in attoUSD and `priceUSD` never touches the feed, so the only
- * thing that coupled the sponsored path to Chainlink was reading a wei price to
- * put in an event. It no longer does.
+ * The app-store flow must survive a failed ETH/USD feed. The credits are
+ * counted in name-years, so the only thing that coupled the sponsored path to
+ * Chainlink was reading a wei price to put in an event. It no longer does.
  */
 describe('the sponsored path does not depend on the price feed', () => {
   it('registers and renews with the feed reporting zero', async () => {
@@ -75,14 +74,14 @@ describe('the sponsored path does not depend on the price feed', () => {
     expect(await baseRegistrar.read.nameExpires([tokenId])).toBe(before + YEAR)
   })
 
-  it('still deducts the correct price in attoUSD while the feed is dead', async () => {
+  it('still deducts its credits while the feed is dead', async () => {
     const { controller, dummyOracle, sponsor } = await load()
     await dummyOracle.write.set([0n])
-    const before = await sponsor.read.registrarAllowance([registrar.address])
+    const before = await sponsor.read.registrarCredits([registrar.address])
     await sponsoredRegister(controller, 'stillpriced')
     expect(
-      before - (await sponsor.read.registrarAllowance([registrar.address])),
-    ).toBe(yearPriceUSD(11, 2n))
+      before - (await sponsor.read.registrarCredits([registrar.address])),
+    ).toBe(2n)
   })
 
   it('the payable path does fail on a dead feed, loudly', async () => {
@@ -112,13 +111,13 @@ describe('the sponsored path does not depend on the price feed', () => {
     expect(registered[0].args.baseCost).toBe(0n)
     expect(registered[0].args.premium).toBe(0n)
 
-    // and the truth of what was consumed is in the allowance event, in attoUSD
+    // and the truth of what was consumed is in the credits event, in name-years
     const spent = parseEventLogs({
       abi: sponsor.abi,
-      eventName: 'RegistrarAllowanceSpent',
+      eventName: 'RegistrarCreditsSpent',
       logs: receipt.logs,
     })
-    expect(spent[0].args.spentUSD).toBe(yearPriceUSD(8, 2n))
+    expect(spent[0].args.spent).toBe(2n)
   })
 
   it('credited renewal emits a zero cost too', async () => {

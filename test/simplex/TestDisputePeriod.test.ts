@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import {
   acceptGeneralTermsForClaim,
   acceptGeneralTermsForRenewal,
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployNamesV2,
   MIN_DISPUTE_DAYS,
@@ -55,8 +55,8 @@ async function fixture() {
     owner: owner.address,
     beneficiary: guardian.address,
   })
-  await f.sponsor.write.setRegistrarAllowance(
-    [registrar.address, AMPLE_ALLOWANCE],
+  await f.sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
   await f.controller.write.setPublicSalesOpen([true], { account: owner })

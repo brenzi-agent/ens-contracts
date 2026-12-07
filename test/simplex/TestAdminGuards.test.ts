@@ -3,7 +3,7 @@ import { zeroAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployNamesV2,
   node,
@@ -30,8 +30,8 @@ async function fixture() {
   })
   // alice needs a name she actually owns, or the parent-owner check fires
   // before the label check we are trying to reach.
-  await f.sponsor.write.setRegistrarAllowance(
-    [registrar.address, AMPLE_ALLOWANCE],
+  await f.sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
   const reg = registration(NAME, alice.address, { resolver: f.resolver.address })

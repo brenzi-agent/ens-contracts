@@ -16,7 +16,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import { dnsEncodeName } from '../fixtures/dnsEncodeName.js'
 import {
   acceptGeneralTermsForClaim,
-  AMPLE_ALLOWANCE,
+  AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployBehindProxy,
   deployNamesV2,
@@ -85,8 +85,8 @@ async function fixture() {
     `.${TLD}`,
   ])
   await f.baseRegistrar.write.setMetadataRenderer([renderer.address])
-  await f.sponsor.write.setRegistrarAllowance(
-    [registrar.address, AMPLE_ALLOWANCE],
+  await f.sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
   await f.controller.write.setPublicSalesOpen([true], { account: admin })
@@ -297,17 +297,17 @@ const stack = (f: Fixture) => [
     state: () =>
       Promise.all([
         f.sponsor.read.controller(),
-        f.sponsor.read.registrarAllowance([registrar.address]),
+        f.sponsor.read.registrarCredits([registrar.address]),
         f.sponsor.read.nonces([alice.address]),
       ]),
     authorizedCall: async () => {
-      await f.sponsor.write.setRegistrarAllowance(
-        [bob.address, YEAR_PRICE_USD],
+      await f.sponsor.write.setRegistrarCredits(
+        [bob.address, 3n],
         { account: guardian },
       )
-      return f.sponsor.read.registrarAllowance([bob.address])
+      return f.sponsor.read.registrarCredits([bob.address])
     },
-    authorizedResult: YEAR_PRICE_USD,
+    authorizedResult: 3n,
   },
   {
     name: 'UniversalResolver',
