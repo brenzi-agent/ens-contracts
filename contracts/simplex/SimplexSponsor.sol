@@ -57,7 +57,7 @@ contract SimplexSponsor {
     ///         registrar and must take one transaction.
     function setRegistrarCredits(
         address registrar,
-        uint256 credits
+        uint32 credits
     ) external {
         if (msg.sender != controller.beneficiary()) revert NotBeneficiary();
         registrarCredits[registrar] = credits;

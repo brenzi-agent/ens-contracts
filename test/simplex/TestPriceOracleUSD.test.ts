@@ -42,9 +42,8 @@ async function fixture() {
 const load = () => connection.networkHelpers.loadFixture(fixture)
 
 /**
- * `priceUSD` is what makes a registrar allowance denominable in money: it
- * returns the quote in the unit the price list is configured in, before the
- * conversion to ETH that makes `price` unusable as a spending limit.
+ * `priceUSD` returns the quote in the unit the price list is configured in,
+ * before the conversion to ETH that makes `price` move with the ETH price.
  */
 describe('IPriceOracleUSD', () => {
   it('quotes in attoUSD, unaffected by the ETH price', async () => {

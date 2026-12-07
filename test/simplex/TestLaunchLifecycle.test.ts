@@ -765,7 +765,6 @@ describe('launch lifecycle', () => {
         creditsBefore -
           (await sponsor.read.registrarCredits([registrar.address])),
       ).toBe(1n)
-      // renewal grants credits too
     })
 
     it('relays the registry approval and a subname, then a record on it', async () => {

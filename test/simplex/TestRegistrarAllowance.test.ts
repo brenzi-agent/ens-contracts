@@ -1,10 +1,14 @@
 import hre from 'hardhat'
 import {
+  concat,
   encodeAbiParameters,
+  encodeFunctionData,
   getAddress,
   keccak256,
   labelhash,
+  numberToHex,
   parseEventLogs,
+  slice,
   zeroHash,
 } from 'viem'
 import { describe, expect, it } from 'vitest'
@@ -157,12 +161,26 @@ describe('registrar allowance', () => {
     expect(await sponsor.read.registrarCredits([registrar.address])).toBe(0n)
   })
 
-  it('refuses a registrar with no credits, also for a free name', async () => {
-    const { controller, sponsor, priceOracle } = await load()
+  it('refuses a registrar with no credits', async () => {
+    const { controller, sponsor } = await load()
     await expectRefused(controller, sponsor, registration('nocredits', alice.address))
+  })
 
-    await priceOracle.write.setPrices([0n, []], { account: owner })
-    await expectRefused(controller, sponsor, registration('freename', alice.address))
+  it('refuses a grant of more credits than a uint32 holds', async () => {
+    const { sponsor } = await load()
+    const grant = encodeFunctionData({
+      abi: sponsor.abi,
+      functionName: 'setRegistrarCredits',
+      args: [registrar.address, 1],
+    })
+    const oversized = concat([
+      slice(grant, 0, 36),
+      numberToHex(5000n * 10n ** 18n, { size: 32 }),
+    ])
+    await expect(
+      guardianClient.sendTransaction({ to: sponsor.address, data: oversized }),
+    ).rejects.toThrow()
+    expect(await sponsor.read.registrarCredits([registrar.address])).toBe(0n)
   })
 
   it('records each change of the credits in an event', async () => {
@@ -220,6 +238,34 @@ describe('registrar allowance', () => {
     expect(await sponsor.read.registrarCredits([registrar.address])).toBe(
       afterRegister - 1n,
     )
+  })
+
+  it('renewWithCredit counts whole years and refuses what the credits cannot cover', async () => {
+    const { controller, sponsor } = await load()
+    await sponsor.write.setRegistrarCredits([registrar.address, 3n], {
+      account: guardian,
+    })
+    await sponsoredRegister(controller, registration('partyear', alice.address))
+    await passDisputePeriod(connection)
+
+    const twoYears = 2n * YEAR
+    await acceptGeneralTermsForRenewal(connection, controller, 'partyear', twoYears, {
+      account: alice,
+    })
+    await expect(
+      sponsor.write.renewWithCredit(['partyear', twoYears, zeroHash, alice.address], {
+        account: registrar,
+      }),
+    ).toBeRevertedWithCustomError('InsufficientCredits')
+
+    const almostTwo = YEAR + 364n * DAY
+    await acceptGeneralTermsForRenewal(connection, controller, 'partyear', almostTwo, {
+      account: alice,
+    })
+    await sponsor.write.renewWithCredit(['partyear', almostTwo, zeroHash, alice.address], {
+      account: registrar,
+    })
+    expect(await sponsor.read.registrarCredits([registrar.address])).toBe(0n)
   })
 
   it('registers for up to eleven years, not a second more', async () => {

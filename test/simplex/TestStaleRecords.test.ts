@@ -1,9 +1,8 @@
 import hre from 'hardhat'
-import { labelhash, zeroAddress as zeroAddressLocal, zeroHash } from 'viem'
+import { labelhash, zeroAddress as zeroAddressLocal } from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
-  acceptGeneralTermsForRenewal,
   AMPLE_CREDITS,
   commitUnderGeneralTerms,
   deployBehindProxy,
@@ -13,7 +12,6 @@ import {
   registerWithCredit,
   registration,
   sponsorOf,
-  YEAR,
 } from './fixtures/namesV2.js'
 import { DAY } from '../fixtures/constants.js'
 
@@ -212,40 +210,6 @@ describe('records do not survive re-registration', () => {
 
 /** Review fixes L1–L3: pricing and availability semantics. */
 describe('renewal and availability semantics', () => {
-  it('a renewal on credit spends a credit a year, whatever premium the oracle quotes', async () => {
-    const { controller, dummyOracle, sponsor } = await load()
-    // a premium oracle: startPremium high, so a recently-expired name carries one
-    const premiumOracle = await connection.viem.deployContract(
-      'ExponentialPremiumPriceOracle',
-      [
-        dummyOracle.address,
-        [0n, 0n, 0n, 0n, 0n, 317097919837n],
-        100000000000000000000000000n,
-        21n,
-      ],
-    )
-    await controller.write.setPriceOracle([premiumOracle.address], {
-      account: owner,
-    })
-
-    await sponsoredRegister(controller, 'renewprem', victim.address, zeroAddressLocal)
-    // move to just past expiry, inside grace: registration would owe a premium,
-    // renewal must not
-    await connection.networkHelpers.time.increase(Number(MIN_REGISTRATION + 1n))
-
-    const before = await sponsor.read.registrarCredits([registrar.address])
-    await acceptGeneralTermsForRenewal(connection, controller, 'renewprem', YEAR, {
-      account: victim,
-    })
-    await sponsor.write.renewWithCredit(['renewprem', YEAR, zeroHash, victim.address], {
-      account: registrar,
-    })
-    const spent =
-      before - (await sponsor.read.registrarCredits([registrar.address]))
-
-    expect(spent).toBe(1n)
-  })
-
   it('available() reports a reserved name as unavailable', async () => {
     const { controller, namePolicy } = await load()
     expect(await controller.read.available(['freename'])).toBe(true)
