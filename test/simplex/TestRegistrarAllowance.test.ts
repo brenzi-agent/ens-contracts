@@ -338,18 +338,18 @@ describe('registrar allowance', () => {
     await expectRefused(controller, sponsor, registration('zeroed', alice.address))
   })
 
-  it('only the beneficiary may set them — not the owner, not anyone else', async () => {
+  it('only the guardian may set them — not the owner, not anyone else', async () => {
     const { sponsor } = await load()
     await expect(
       sponsor.write.setRegistrarCredits([registrar.address, 1n], {
         account: owner,
       }),
-    ).toBeRevertedWithCustomError('NotBeneficiary')
+    ).toBeRevertedWithCustomError('NotGuardian')
     await expect(
       sponsor.write.setRegistrarCredits([registrar.address, 1n], {
         account: alice,
       }),
-    ).toBeRevertedWithCustomError('NotBeneficiary')
+    ).toBeRevertedWithCustomError('NotGuardian')
   })
 
   it('a credited registration still attaches no value to the controller', async () => {

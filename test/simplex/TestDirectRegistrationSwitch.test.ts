@@ -132,7 +132,7 @@ describe('direct registration switch', () => {
     const { controller } = await load()
     await expect(
       controller.write.setDirectRegistrationOpen([true], { account: alice }),
-    ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+    ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
   })
 
   it('emits DirectRegistrationOpenChanged, and publicSalesOpen reads the same switch', async () => {

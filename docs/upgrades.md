@@ -84,7 +84,7 @@ start:
 | `BaseRegistrarImplementation` | 0-9: `ERC721`, `ERC721Enumerable`; 10: `Ownable`, `Initializable` | 11 | – |
 | `SimplexResolver` | 0: `ResolverBase`; 1-11: the resolver profiles; 12-13: `PublicResolver` | 14 | – |
 | `SubnameRegistrar` | – | 0 | – |
-| `SimplexController` | 0-150: `Initializable`, `ContextUpgradeable`, `OwnableUpgradeable`, `Ownable2StepUpgradeable` | 151 | `uint256[43]` |
+| `SimplexController` | 0-150: `Initializable`, `ContextUpgradeable`, `OwnableUpgradeable`, `Ownable2StepUpgradeable` | 151 | `uint256[42]` |
 | `SimplexNamePolicy` | – | 0 | `uint256[41]` |
 | `SimplexSponsor` | – | 0 | – |
 | `UniversalResolver` | – | – (immutables only) | – |
@@ -111,13 +111,14 @@ address public defaultResolver;                    // packs with `publicSalesOpe
 bool    public publicSalesOpen;
 mapping(address => bool) public wasDefaultResolver;
 address public namePolicy;
+address public guardian;
 
-uint256[43] private __gap;   // shrinks as state is added
+uint256[42] private __gap;   // shrinks as state is added
 ```
 
 `__gap` was `[50]`; `[49]` when `priceOracleFrozen` landed, `[48]` with
-`_reentrancyStatus`, `[44]` with the four names-v2 slots, and `[43]` with
-`namePolicy`. It is the budget for future state.
+`_reentrancyStatus`, `[44]` with the four names-v2 slots, `[43]` with
+`namePolicy`, and `[42]` with `guardian`. It is the budget for future state.
 
 **Reserved slots.** Three kinds of placeholder exist, and all are deliberate:
 
@@ -150,7 +151,7 @@ declaration order, so reordering them swaps the two lists; keep them unchanged
    unchanged, and `__gap` is shortened by the whole slots occupied by the new
    variables; a variable packed into the unused bytes of the preceding slot
    counts as zero whole slots, so `__gap` is unchanged by a `bool` after
-   `SimplexController.namePolicy` (slot 169, offset 20). In a contract without
+   `SimplexController.guardian` (slot 170, offset 20). In a contract without
    `__gap`, a new variable is declared after the last one. Variables are added
    to the most derived contract only: a merge from upstream ENS that adds a
    variable to `PublicResolver` or a profile, or an OpenZeppelin upgrade that
@@ -226,8 +227,8 @@ declaration order, so reordering them swaps the two lists; keep them unchanged
 | `ENSRegistry` | `UniversalResolver` | `resolver` |
 | `BaseRegistrarImplementation` | `SimplexController` | `available`, `nameExpires`, `registerWithLabel`, `renew`, `transferFrom`, `unregister` |
 | `BaseRegistrarImplementation` | `SimplexNamePolicy` | `available`, `registerWithLabel`, `transferFrom` |
-| `SimplexController` | `SimplexNamePolicy` | `owner`, `beneficiary`, `defaultResolver`, `wasDefaultResolver`, `commitments`, `maxCommitmentAge`, `commit`; `ens` and `tldNode` in its constructor |
-| `SimplexController` | `SimplexSponsor` | `beneficiary`, `registerSponsored`, `renewSponsored` |
+| `SimplexController` | `SimplexNamePolicy` | `owner`, `guardian`, `defaultResolver`, `wasDefaultResolver`, `commitments`, `maxCommitmentAge`, `commit`; `ens` and `tldNode` in its constructor |
+| `SimplexController` | `SimplexSponsor` | `guardian`, `registerSponsored`, `renewSponsored` |
 | `SubnameRegistrar` | `BaseRegistrarImplementation`, as its subname hook | `onReregister`, `onExpiryChanged` |
 | `SubnameRegistrar` | `SimplexResolver`, through its wrapper slot | `ownerOf(uint256)` |
 | `SimplexResolver` | `SubnameRegistrar` | `clearSubnameRecords` |
@@ -257,10 +258,10 @@ last column is set.
 ### Adding a variable — example
 
 ```solidity
-   address public namePolicy;          // last existing variable, slot 169
-+  address public somethingNew;        // slot 170, one whole slot
--  uint256[43] private __gap;
-+  uint256[42] private __gap;          // slots 171-212, ends where it did
+   address public guardian;            // last existing variable, slot 170
++  address public somethingNew;        // slot 171, one whole slot
+-  uint256[42] private __gap;
++  uint256[41] private __gap;          // slots 172-212, ends where it did
 ```
 
 ### Retiring a variable — keep its declaration

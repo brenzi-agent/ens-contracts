@@ -11,7 +11,7 @@ import {SimplexController} from "./SimplexController.sol";
 ///         for users against a spending limit the guardian sets, and attaches
 ///         no value; it registers a name to anyone but itself only with that
 ///         owner's `RegisterName` signature. The guardian is the controller's
-///         `beneficiary`, and the controller's owner can replace this contract.
+///         `guardian`, and the controller's owner can replace this contract.
 contract SimplexSponsor {
     bytes32 private constant _EIP712_DOMAIN_TYPEHASH =
         keccak256(
@@ -42,7 +42,7 @@ contract SimplexSponsor {
         uint256 remaining
     );
 
-    error NotBeneficiary();
+    error NotGuardian();
     error InsufficientCredits(uint256 required, uint256 available);
     error SignatureExpired();
     error InvalidNonce();
@@ -59,7 +59,7 @@ contract SimplexSponsor {
         address registrar,
         uint32 credits
     ) external {
-        if (msg.sender != controller.beneficiary()) revert NotBeneficiary();
+        if (msg.sender != controller.guardian()) revert NotGuardian();
         registrarCredits[registrar] = credits;
         emit RegistrarCreditsSet(registrar, credits);
     }
@@ -107,7 +107,7 @@ contract SimplexSponsor {
             );
     }
 
-    /// @dev Deduct `credits` from the caller's credits. The beneficiary can zero
+    /// @dev Deduct `credits` from the caller's credits. The guardian can zero
     ///      them in one transaction, which is the kill switch for a compromised
     ///      registrar, even for a duration under a year.
     function _spendCredits(uint256 credits) private {

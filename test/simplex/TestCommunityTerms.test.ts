@@ -277,7 +277,7 @@ describe('community names', () => {
       const { namePolicy } = await load()
       await expect(
         namePolicy.write.addCommunityNames([['other']], { account: alice }),
-      ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+      ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
       await namePolicy.write.addCommunityNames([['other']], {
         account: guardian,
       })

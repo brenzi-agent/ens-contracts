@@ -92,7 +92,7 @@ contract SimplexNamePolicy is INamePolicy {
     );
 
     error NotOwner();
-    error NotOwnerOrBeneficiary();
+    error NotOwnerOrGuardian();
     error NotController();
     error NotRegistrar();
     error ZeroTerms();
@@ -126,10 +126,10 @@ contract SimplexNamePolicy is INamePolicy {
         _;
     }
 
-    modifier onlyOwnerOrBeneficiary() {
+    modifier onlyOwnerOrGuardian() {
         if (address(this) == _self) revert NotProxy();
-        if (msg.sender != controller.owner() && msg.sender != controller.beneficiary())
-            revert NotOwnerOrBeneficiary();
+        if (msg.sender != controller.owner() && msg.sender != controller.guardian())
+            revert NotOwnerOrGuardian();
         _;
     }
 
@@ -139,7 +139,7 @@ contract SimplexNamePolicy is INamePolicy {
     function addReservedNames(
         string[] calldata names,
         Reason reason
-    ) external onlyOwnerOrBeneficiary {
+    ) external onlyOwnerOrGuardian {
         if (reason == Reason.None) revert ReasonRequired();
         for (uint256 i = 0; i < names.length; ++i) {
             bytes32 labelhash = keccak256(bytes(names[i]));
@@ -160,7 +160,7 @@ contract SimplexNamePolicy is INamePolicy {
     function setReservationReason(
         string[] calldata names,
         Reason reason
-    ) external onlyOwnerOrBeneficiary {
+    ) external onlyOwnerOrGuardian {
         if (reason == Reason.None) revert ReasonRequired();
         for (uint256 i = 0; i < names.length; ++i) {
             bytes32 labelhash = keccak256(bytes(names[i]));
@@ -226,7 +226,7 @@ contract SimplexNamePolicy is INamePolicy {
 
     function addCommunityNames(
         string[] calldata names
-    ) external onlyOwnerOrBeneficiary {
+    ) external onlyOwnerOrGuardian {
         for (uint256 i = 0; i < names.length; ++i) {
             bytes32 labelhash = keccak256(bytes(names[i]));
             if (!registrar.available(uint256(labelhash))) {
