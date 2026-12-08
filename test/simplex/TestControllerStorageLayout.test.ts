@@ -163,6 +163,25 @@ describe('controller storage layout', () => {
     expect(after[resolverSlot + 2]).toBe(pad(secondPolicy.address).toLowerCase())
   })
 
+  it('the guardian sits after the name policy', async () => {
+    const { controller } = await load()
+    const base = await snapshot(controller.address)
+    await controller.write.setPublicSalesOpen([true], { account: owner })
+    const [resolverSlot] = changed(base, await snapshot(controller.address))
+
+    const before = await snapshot(controller.address)
+    await controller.write.setGuardian([alice.address], { account: guardian })
+    const after = await snapshot(controller.address)
+    expect(changed(before, after)).toEqual([resolverSlot + 3])
+    expect(after[resolverSlot + 3]).toBe(pad(alice.address).toLowerCase())
+    const layout = await storageLayout(hre.artifacts, 'SimplexController')
+    expect(
+      layout
+        .filter(({ slot }) => slot === BigInt(resolverSlot + 3))
+        .map(({ label }) => label),
+    ).toEqual(['guardian'])
+  })
+
   it('the sponsor sits in its own slot', async () => {
     const { controller } = await load()
     const before = await snapshot(controller.address)

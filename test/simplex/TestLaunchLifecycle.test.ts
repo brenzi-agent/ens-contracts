@@ -312,15 +312,22 @@ describe('launch lifecycle', () => {
       )
     })
 
-    it('sets the beneficiary in the wiring, while it is still unset', async () => {
+    it('sets the beneficiary and the guardian in the wiring, while they are still unset', async () => {
       await controller.write.setBeneficiary([guardian.address])
+      await controller.write.setGuardian([guardian.address])
       expect((await controller.read.beneficiary()).toLowerCase()).toBe(
         guardian.address.toLowerCase(),
       )
-      // the owner has spent its one chance
+      expect((await controller.read.guardian()).toLowerCase()).toBe(
+        guardian.address.toLowerCase(),
+      )
+      // the owner has spent its one chance at each
       await expect(
         controller.write.setBeneficiary([bob.address], { account: deployKey }),
       ).toBeRevertedWithCustomError('NotBeneficiary')
+      await expect(
+        controller.write.setGuardian([bob.address], { account: deployKey }),
+      ).toBeRevertedWithCustomError('NotGuardian')
     })
   })
 
@@ -398,6 +405,9 @@ describe('launch lifecycle', () => {
       expect(await controller.read.ens()).toBe(getAddress(ens.address))
       expect(await controller.read.tldNode()).toBe(TLD_NODE)
       expect(await controller.read.beneficiary()).toBe(
+        getAddress(guardian.address),
+      )
+      expect(await controller.read.guardian()).toBe(
         getAddress(guardian.address),
       )
       expect(await subnameRegistrar.read.ens()).toBe(getAddress(ens.address))
@@ -558,6 +568,9 @@ describe('launch lifecycle', () => {
       expect(await controller.read.beneficiary()).toBe(
         getAddress(guardian.address),
       )
+      expect(await controller.read.guardian()).toBe(
+        getAddress(guardian.address),
+      )
       expect(await baseRegistrar.read.owner()).toBe(adminAddress)
       expect(await priceOracle.read.owner()).toBe(adminAddress)
       expect(await priceOracle.read.pendingOwner()).toBe(zeroAddress)
@@ -578,7 +591,7 @@ describe('launch lifecycle', () => {
         sponsor.write.setRegistrarCredits([registrar.address, CREDITS], {
           account: admin,
         }),
-      ).toBeRevertedWithCustomError('NotBeneficiary')
+      ).toBeRevertedWithCustomError('NotGuardian')
 
       await sponsor.write.setRegistrarCredits(
         [registrar.address, CREDITS],

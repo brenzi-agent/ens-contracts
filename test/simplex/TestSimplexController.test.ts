@@ -308,7 +308,7 @@ describe('SimplexController', () => {
         namePolicy.write.addReservedNames([['simplex'], TRADEMARK], {
           account: registrantAccount,
         }),
-      ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+      ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
     })
 
     it('reserves and unreserves many names in a single transaction', async () => {
@@ -1628,5 +1628,31 @@ describe('SimplexController', () => {
         }),
       ).toBeRevertedWithCustomError('TransferFailed')
     })
+  })
+})
+
+describe('SimplexController guardian', () => {
+  it('is unset until the owner sets it once, and the beneficiary holds none of its powers', async () => {
+    const { controller } = await loadFixture()
+    expect(await controller.read.guardian()).toBe(zeroAddress)
+    await controller.write.setBeneficiary([otherAccount.address], {
+      account: ownerAccount,
+    })
+    await expect(
+      controller.write.setPublicSalesOpen([false], { account: otherAccount }),
+    ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
+
+    await controller.write.setGuardian([otherAccount.address], {
+      account: ownerAccount,
+    })
+    await controller.write.setPublicSalesOpen([false], { account: otherAccount })
+    await expect(
+      controller.write.setGuardian([ownerAccount.address], {
+        account: ownerAccount,
+      }),
+    ).toBeRevertedWithCustomError('NotGuardian')
+    await expect(
+      controller.write.setGuardian([zeroAddress], { account: otherAccount }),
+    ).toBeRevertedWithCustomError('ZeroAddress')
   })
 })

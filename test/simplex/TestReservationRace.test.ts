@@ -55,6 +55,7 @@ async function fixture() {
   )
   await f.baseRegistrar.write.addController([controller.address])
   await controller.write.setBeneficiary([guardian.address], { account: owner })
+  await controller.write.setGuardian([guardian.address], { account: owner })
   await controller.write.setPublicSalesOpen([true], { account: owner })
   const { contract: sponsor } = await deployBehindProxy(
     connection,

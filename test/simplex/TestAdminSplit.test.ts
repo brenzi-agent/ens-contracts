@@ -1,4 +1,5 @@
 import hre from 'hardhat'
+import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import { deployNamesV2, YEAR } from './fixtures/namesV2.js'
@@ -6,16 +7,18 @@ import { deployNamesV2, YEAR } from './fixtures/namesV2.js'
 const TRADEMARK = 2 // SimplexNamePolicy.Reason.Trademark
 
 const connection = await hre.network.connect()
-const [ownerClient, guardianClient, , aliceClient] =
+const [ownerClient, guardianClient, treasuryClient, aliceClient] =
   await connection.viem.getWalletClients()
 const owner = ownerClient.account
 const guardian = guardianClient.account
+const treasury = treasuryClient.account
 const alice = aliceClient.account
 
 async function fixture() {
   return deployNamesV2(connection, {
     owner: owner.address,
-    beneficiary: guardian.address,
+    beneficiary: treasury.address,
+    guardian: guardian.address,
   })
 }
 const load = () => connection.networkHelpers.loadFixture(fixture)
@@ -36,18 +39,20 @@ describe('admin split', () => {
       await namePolicy.write.addReservedNames([['byguard'], TRADEMARK], {
         account: guardian,
       })
-      await expect(
-        namePolicy.write.addReservedNames([['bynobody'], TRADEMARK], { account: alice }),
-      ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+      for (const account of [alice, treasury])
+        await expect(
+          namePolicy.write.addReservedNames([['bynobody'], TRADEMARK], { account }),
+        ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
     })
 
     it('setPublicSalesOpen', async () => {
       const { controller } = await load()
       await controller.write.setPublicSalesOpen([true], { account: owner })
       await controller.write.setPublicSalesOpen([false], { account: guardian })
-      await expect(
-        controller.write.setPublicSalesOpen([true], { account: alice }),
-      ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+      for (const account of [alice, treasury])
+        await expect(
+          controller.write.setPublicSalesOpen([true], { account }),
+        ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
     })
   })
 
@@ -105,22 +110,37 @@ describe('admin split', () => {
     })
   })
 
-  describe('guardian only, owner rejected', () => {
-    it('setRegistrarCredits and setBeneficiary', async () => {
+  describe('guardian only, owner and beneficiary rejected', () => {
+    it('setRegistrarCredits and setGuardian', async () => {
       const { controller, sponsor } = await load()
-      await expect(
-        sponsor.write.setRegistrarCredits([alice.address, 1n], {
-          account: owner,
-        }),
-      ).toBeRevertedWithCustomError('NotBeneficiary')
-      await expect(
-        controller.write.setBeneficiary([alice.address], { account: owner }),
-      ).toBeRevertedWithCustomError('NotBeneficiary')
+      for (const account of [owner, treasury]) {
+        await expect(
+          sponsor.write.setRegistrarCredits([alice.address, 1n], { account }),
+        ).toBeRevertedWithCustomError('NotGuardian')
+        await expect(
+          controller.write.setGuardian([alice.address], { account }),
+        ).toBeRevertedWithCustomError('NotGuardian')
+      }
 
       await sponsor.write.setRegistrarCredits([alice.address, 1n], {
         account: guardian,
       })
       expect(await sponsor.read.registrarCredits([alice.address])).toBe(1n)
+    })
+  })
+
+  describe('beneficiary only, owner and guardian rejected', () => {
+    it('setBeneficiary', async () => {
+      const { controller } = await load()
+      for (const account of [owner, guardian])
+        await expect(
+          controller.write.setBeneficiary([alice.address], { account }),
+        ).toBeRevertedWithCustomError('NotBeneficiary')
+
+      await controller.write.setBeneficiary([alice.address], {
+        account: treasury,
+      })
+      expect(await controller.read.beneficiary()).toBe(getAddress(alice.address))
     })
   })
 })

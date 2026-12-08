@@ -245,6 +245,7 @@ const stack = (f: Fixture) => [
       Promise.all([
         f.controller.read.owner(),
         f.controller.read.beneficiary(),
+        f.controller.read.guardian(),
         f.controller.read.sponsor(),
         f.controller.read.namePolicy(),
         f.controller.read.defaultResolver(),

@@ -122,7 +122,8 @@ contract SimplexController is
     error NftGateCanOnlyBeDisabled();
     error ZeroAddress();
     error NotBeneficiary();
-    error NotOwnerOrBeneficiary();
+    error NotGuardian();
+    error NotOwnerOrGuardian();
     error PublicSalesClosed();
     error OwnerMustBeCaller();
     error NotSponsor();
@@ -150,6 +151,7 @@ contract SimplexController is
     event NftGateDisabled();
     event PriceOracleChanged(IPriceOracleUSD indexed newOracle);
     event BeneficiaryChanged(address indexed beneficiary);
+    event GuardianChanged(address indexed guardian);
     event SponsorChanged(address indexed sponsor);
     event DefaultResolverChanged(address indexed resolver);
     event NamePolicyChanged(address indexed namePolicy);
@@ -166,9 +168,9 @@ contract SimplexController is
     /// @dev Restrictive actions are held by the owner and the guardian both, so
     ///      they can be taken immediately rather than waiting on the owner's
     ///      timelock. See docs/plans/names-v2-launch-to-freeze-plan.md.
-    modifier onlyOwnerOrBeneficiary() {
-        if (msg.sender != owner() && msg.sender != beneficiary)
-            revert NotOwnerOrBeneficiary();
+    modifier onlyOwnerOrGuardian() {
+        if (msg.sender != owner() && msg.sender != guardian)
+            revert NotOwnerOrGuardian();
         _;
     }
 
@@ -233,8 +235,8 @@ contract SimplexController is
 
     // --- names v2: governance ---
 
-    /// @notice Set the guardian key. Callable by the owner while unset, and by the
-    ///         beneficiary itself afterwards, so the owner cannot take it back.
+    /// @notice Set the payee of `withdraw`. Callable by the owner while unset, and by
+    ///         the beneficiary itself afterwards, so the owner cannot take it back.
     function setBeneficiary(address newBeneficiary) external {
         if (newBeneficiary == address(0)) revert ZeroAddress();
         if (beneficiary == address(0)) {
@@ -244,6 +246,19 @@ contract SimplexController is
         }
         beneficiary = newBeneficiary;
         emit BeneficiaryChanged(newBeneficiary);
+    }
+
+    /// @notice Set the guardian key. Callable by the owner while unset, and by the
+    ///         guardian itself afterwards, so the owner cannot take it back.
+    function setGuardian(address newGuardian) external {
+        if (newGuardian == address(0)) revert ZeroAddress();
+        if (guardian == address(0)) {
+            if (msg.sender != owner()) revert NotGuardian();
+        } else if (msg.sender != guardian) {
+            revert NotGuardian();
+        }
+        guardian = newGuardian;
+        emit GuardianChanged(newGuardian);
     }
 
     /// @notice The contract allowed to call `registerSponsored` and
@@ -276,7 +291,7 @@ contract SimplexController is
     /// @notice Open or close the payable registration path, so it is also the
     ///         pause switch. Held by the guardian as well as the
     ///         owner because an exploit in the payable path accrues harm per block.
-    function setPublicSalesOpen(bool open) external onlyOwnerOrBeneficiary {
+    function setPublicSalesOpen(bool open) external onlyOwnerOrGuardian {
         publicSalesOpen = open;
         emit PublicSalesOpenChanged(open);
     }
@@ -604,7 +619,7 @@ contract SimplexController is
         emit NameRenewed(label, labelhash, cost, expires, referrer);
     }
 
-    function unregister(string calldata label, uint256 until) external onlyOwnerOrBeneficiary {
+    function unregister(string calldata label, uint256 until) external onlyOwnerOrGuardian {
         bytes32 labelhash = keccak256(bytes(label));
         bytes32 node = keccak256(abi.encodePacked(tldNode, labelhash));
         _retireStaleRecords(node);
@@ -661,7 +676,7 @@ contract SimplexController is
     // 49 -> 48 when `_reentrancyStatus` was added (reentrancy guard).
     uint256 private _reentrancyStatus;
 
-    /// @dev Guardian key: the registrar allowance (on the sponsor), the sales switch, and `withdraw`'s payee.
+    /// @dev `withdraw`'s payee.
     address public beneficiary;
     address public sponsor;
     /// @dev The resolver `registerReserved` points a brand's name at.
@@ -677,6 +692,9 @@ contract SimplexController is
     ///      still pointing at the old one.
     mapping(address => bool) public wasDefaultResolver;
     address public namePolicy;
+    /// @dev Guardian key: the registrar credits (on the sponsor), the sales switch,
+    ///      reservations and the end of a registration in its dispute period.
+    address public guardian;
 
-    uint256[43] private __gap;
+    uint256[42] private __gap;
 }

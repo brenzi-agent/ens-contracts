@@ -97,7 +97,8 @@
     "167:20+1 SimplexController.publicSalesOpen bool",
     "168:0+32 SimplexController.wasDefaultResolver mapping(address => bool)",
     "169:0+20 SimplexController.namePolicy address",
-    "170:0+1376 SimplexController.__gap uint256[43]"
+    "170:0+20 SimplexController.guardian address",
+    "171:0+1344 SimplexController.__gap uint256[42]"
   ],
   "SimplexNamePolicy": [
     "0:0+32 SimplexNamePolicy._names mapping(bytes32 => struct SimplexNamePolicy.NameEntry)",

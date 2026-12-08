@@ -238,7 +238,8 @@ export async function storageLayout(
  * resolver's wrapper slot, the controller proxy as both trusted controller and
  * credit granter, and no reverse registrar.
  *
- * `owner` owns the controller and the eight `ProxyAdmin`s. `beneficiary` is the
+ * `owner` owns the controller and the eight `ProxyAdmin`s. `beneficiary`
+ * receives `withdraw()`, and `guardian`, the beneficiary unless given, is the
  * guardian key. `registrar` stands in for the names service hot wallet and
  * starts with no credits.
  */
@@ -247,6 +248,7 @@ export async function deployNamesV2(
   accounts: {
     owner: `0x${string}`
     beneficiary: `0x${string}`
+    guardian?: `0x${string}`
   },
 ) {
   const viem = connection.viem
@@ -326,6 +328,9 @@ export async function deployNamesV2(
     account: accounts.owner,
   })
   await controller.write.setBeneficiary([accounts.beneficiary], {
+    account: accounts.owner,
+  })
+  await controller.write.setGuardian([accounts.guardian ?? accounts.beneficiary], {
     account: accounts.owner,
   })
 

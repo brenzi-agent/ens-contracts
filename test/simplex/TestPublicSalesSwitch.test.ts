@@ -132,6 +132,6 @@ describe('public sales switch', () => {
     const { controller } = await load()
     await expect(
       controller.write.setPublicSalesOpen([true], { account: alice }),
-    ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+    ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
   })
 })

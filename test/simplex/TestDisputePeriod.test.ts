@@ -222,7 +222,7 @@ describe('dispute period', () => {
       for (const account of [registrar, alice, carol])
         await expect(
           unregister(f, 'byguardian', byGuardian, account),
-        ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+        ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
       await unregister(f, 'byguardian', byGuardian, guardian)
       await unregister(f, 'byadmin', byAdmin, owner)
       for (const label of ['byguardian', 'byadmin'])
