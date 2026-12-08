@@ -86,10 +86,9 @@ contract SimplexPriceOracle is IPriceOracleUSD, Ownable2Step {
         _setPrices(newBasePriceCentsPerYear, newPrices);
     }
 
-    /// @notice Grant the price list. Callable by the owner while no pricer is set,
-    ///         and by the pricer itself afterwards, so the owner cannot take it back.
-    function setPricer(address newPricer) external onlyPricer {
-        if (newPricer == address(0)) revert ZeroAddress();
+    /// @notice Set the pricer, the address that sets the prices; zero leaves them to
+    ///         the owner.
+    function setPricer(address newPricer) external onlyOwner {
         pricer = newPricer;
         emit PricerChanged(newPricer);
     }
