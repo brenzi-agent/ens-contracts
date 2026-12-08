@@ -29,6 +29,14 @@ async function apart() {
     guardian: guardian.address,
   })
 }
+
+async function upgraded() {
+  return deployNamesV2(connection, {
+    owner: owner.address,
+    beneficiary: guardian.address,
+    guardian: null,
+  })
+}
 const loadApart = () => connection.networkHelpers.loadFixture(apart)
 
 describe('beneficiary', () => {
@@ -113,6 +121,14 @@ describe('guardian', () => {
       namePolicy.write.addReservedNames([['anyname'], 1], { account: treasury }),
     ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
     await expect(
+      namePolicy.write.setReservationReason([['anyname'], 1], {
+        account: treasury,
+      }),
+    ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
+    await expect(
+      namePolicy.write.addCommunityNames([['anyname']], { account: treasury }),
+    ).toBeRevertedWithCustomError('NotOwnerOrGuardian')
+    await expect(
       sponsor.write.setRegistrarCredits([alice.address, 1], {
         account: treasury,
       }),
@@ -120,5 +136,24 @@ describe('guardian', () => {
     await expect(
       controller.write.setGuardian([treasury.address], { account: treasury }),
     ).toBeRevertedWithCustomError('NotGuardian')
+  })
+
+  it('after an upgrade, holds no power until the owner sets it, then holds all of them', async () => {
+    const { controller, namePolicy, sponsor } = await connection.networkHelpers.loadFixture(upgraded)
+    expect(await controller.read.guardian()).toBe(zeroAddress)
+    const powers = [
+      [() => controller.write.setPublicSalesOpen([true], { account: guardian }), 'NotOwnerOrGuardian'],
+      [() => namePolicy.write.addReservedNames([['heldname'], 1], { account: guardian }), 'NotOwnerOrGuardian'],
+      [() => namePolicy.write.setReservationReason([['heldname'], 2], { account: guardian }), 'NotOwnerOrGuardian'],
+      [() => namePolicy.write.addCommunityNames([['citynames']], { account: guardian }), 'NotOwnerOrGuardian'],
+      [() => sponsor.write.setRegistrarCredits([alice.address, 1], { account: guardian }), 'NotGuardian'],
+    ] as const
+    for (const [power, error] of powers)
+      await expect(power()).toBeRevertedWithCustomError(error)
+
+    await controller.write.setGuardian([guardian.address], { account: owner })
+    for (const [power] of powers) await power()
+    expect(await controller.read.publicSalesOpen()).toBe(true)
+    expect(await sponsor.read.registrarCredits([alice.address])).toBe(1n)
   })
 })

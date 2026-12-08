@@ -693,7 +693,8 @@ contract SimplexController is
     mapping(address => bool) public wasDefaultResolver;
     address public namePolicy;
     /// @dev Guardian key: the registrar credits (on the sponsor), the sales switch,
-    ///      reservations and the end of a registration in its dispute period.
+    ///      reservations, community names and the end of a registration in its
+    ///      dispute period.
     address public guardian;
 
     uint256[42] private __gap;
