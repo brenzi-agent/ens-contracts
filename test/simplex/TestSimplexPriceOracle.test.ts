@@ -1,5 +1,5 @@
 import hre from 'hardhat'
-import { toFunctionSelector, zeroAddress } from 'viem'
+import { getAddress, toFunctionSelector, zeroAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -368,7 +368,10 @@ describe('SimplexPriceOracle', () => {
       const { oracle, feed } = await load()
       await expect(
         oracle.write.setPrices([CENTS, LAUNCH], { account: alice }),
-      ).toBeRevertedWithString(OWNABLE)
+      ).toBeRevertedWithCustomError('NotPricer')
+      await expect(
+        oracle.write.setPricer([alice.address], { account: alice }),
+      ).toBeRevertedWithCustomError('NotPricer')
       await expect(
         oracle.write.setUsdOracle([feed.address, 8], { account: alice }),
       ).toBeRevertedWithString(OWNABLE)
@@ -384,7 +387,7 @@ describe('SimplexPriceOracle', () => {
       )
       await expect(
         oracle.write.setPrices([CENTS, LAUNCH], { account: guardian }),
-      ).toBeRevertedWithString(OWNABLE)
+      ).toBeRevertedWithCustomError('NotPricer')
 
       await oracle.write.acceptOwnership({ account: guardian })
       expect((await oracle.read.owner()).toLowerCase()).toBe(
@@ -393,7 +396,47 @@ describe('SimplexPriceOracle', () => {
       await oracle.write.setPrices([CENTS, LAUNCH], { account: guardian })
       await expect(
         oracle.write.setPrices([CENTS, LAUNCH], { account: owner }),
+      ).toBeRevertedWithCustomError('NotPricer')
+    })
+  })
+
+  describe('the pricer', () => {
+    const OWNABLE = 'Ownable: caller is not the owner'
+
+    it('the owner prices until it grants the role, then only the pricer does', async () => {
+      const { oracle } = await load()
+      await oracle.write.setPrices([CENTS, LAUNCH], { account: owner })
+      await oracle.write.setPricer([alice.address], { account: owner })
+      expect(await oracle.read.pricer()).toBe(getAddress(alice.address))
+
+      await expect(
+        oracle.write.setPrices([CENTS, []], { account: owner }),
+      ).toBeRevertedWithCustomError('NotPricer')
+      await oracle.write.setPrices([2n * CENTS, []], { account: alice })
+      expect(await oracle.read.basePriceCentsPerYear()).toBe(2n * CENTS)
+    })
+
+    it('only the pricer hands the role on, so the owner cannot take it back', async () => {
+      const { oracle } = await load()
+      await oracle.write.setPricer([alice.address], { account: owner })
+      await expect(
+        oracle.write.setPricer([owner.address], { account: owner }),
+      ).toBeRevertedWithCustomError('NotPricer')
+
+      await oracle.write.setPricer([guardian.address], { account: alice })
+      expect(await oracle.read.pricer()).toBe(getAddress(guardian.address))
+      await expect(
+        oracle.write.setPricer([zeroAddress], { account: guardian }),
+      ).toBeRevertedWithCustomError('ZeroAddress')
+    })
+
+    it('leaves the price feed with the owner', async () => {
+      const { oracle, feed } = await load()
+      await oracle.write.setPricer([alice.address], { account: owner })
+      await expect(
+        oracle.write.setUsdOracle([feed.address, 8], { account: alice }),
       ).toBeRevertedWithString(OWNABLE)
+      await oracle.write.setUsdOracle([feed.address, 8], { account: owner })
     })
   })
 

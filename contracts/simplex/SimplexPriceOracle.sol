@@ -8,7 +8,7 @@ import {StringUtils} from "../utils/StringUtils.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/// @notice USD-denominated rent the owner can change by call. In
+/// @notice USD-denominated rent the pricer can change by call. In
 ///         `StablePriceOracle` the prices are `immutable`, so every change means
 ///         a new oracle and a `SimplexController.setPriceOracle`.
 ///
@@ -45,9 +45,11 @@ contract SimplexPriceOracle is IPriceOracleUSD, Ownable2Step {
     /// @dev The mapping's keys: a mapping cannot be read back or cleared
     ///      without them.
     uint256[] public pricedLabelLengths;
+    address public pricer;
 
     event PricesChanged(uint256 basePriceCentsPerYear, LabelPrice[] prices);
     event UsdOracleChanged(address indexed usdOracle, uint8 decimals);
+    event PricerChanged(address indexed pricer);
 
     /// @dev Zero would divide by zero; negative would wrap the cast and quote
     ///      every name as free.
@@ -57,6 +59,13 @@ contract SimplexPriceOracle is IPriceOracleUSD, Ownable2Step {
     error LabelLengthOutOfRange(uint256 labelLength);
     error DuplicateLabelLength(uint256 labelLength);
     error ZeroExceptionPrice(uint256 labelLength);
+    error NotPricer();
+
+    modifier onlyPricer() {
+        if (msg.sender != (pricer == address(0) ? owner() : pricer))
+            revert NotPricer();
+        _;
+    }
 
     constructor(
         AggregatorInterface _usdOracle,
@@ -73,8 +82,16 @@ contract SimplexPriceOracle is IPriceOracleUSD, Ownable2Step {
     function setPrices(
         uint256 newBasePriceCentsPerYear,
         LabelPrice[] calldata newPrices
-    ) external onlyOwner {
+    ) external onlyPricer {
         _setPrices(newBasePriceCentsPerYear, newPrices);
+    }
+
+    /// @notice Grant the price list. Callable by the owner while no pricer is set,
+    ///         and by the pricer itself afterwards, so the owner cannot take it back.
+    function setPricer(address newPricer) external onlyPricer {
+        if (newPricer == address(0)) revert ZeroAddress();
+        pricer = newPricer;
+        emit PricerChanged(newPricer);
     }
 
     /// @param decimals The new feed's scale, which cannot be read from it.
