@@ -68,7 +68,7 @@ describe('controller storage layout', () => {
   it('defaultResolver and publicSalesOpen share one slot', async () => {
     const { controller, resolver } = await load()
     const before = await snapshot(controller.address)
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const after = await snapshot(controller.address)
 
     const touched = changed(before, after)
@@ -81,7 +81,7 @@ describe('controller storage layout', () => {
     const { controller, resolver } = await load()
     // find the slot each new variable occupies
     const base = await snapshot(controller.address)
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const [resolverSlot] = changed(base, await snapshot(controller.address))
 
     const before = await snapshot(controller.address)
@@ -149,7 +149,7 @@ describe('controller storage layout', () => {
   it('the name policy sits after wasDefaultResolver', async () => {
     const { controller, namePolicyImplementation } = await load()
     const base = await snapshot(controller.address)
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const [resolverSlot] = changed(base, await snapshot(controller.address))
 
     const secondPolicy = await connection.viem.deployContract('SimplexNamePolicyProxy', [
