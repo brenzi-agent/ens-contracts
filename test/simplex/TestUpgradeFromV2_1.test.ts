@@ -1,5 +1,11 @@
 import hre from 'hardhat'
-import { getAddress, labelhash, zeroAddress, zeroHash } from 'viem'
+import {
+  getAddress,
+  labelhash,
+  numberToHex,
+  zeroAddress,
+  zeroHash,
+} from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -23,6 +29,7 @@ import {
   registerWithCredit,
   registration,
   signGeneralTermsAcceptance,
+  storageLayout,
   TLD,
   TLD_NODE,
   YEAR,
@@ -56,6 +63,20 @@ const UPGRADE_ORDER = ['controller', 'sponsor', 'namePolicy'] as const
 type Upgraded = (typeof UPGRADE_ORDER)[number]
 
 const id = (label: string) => BigInt(labelhash(label))
+
+const controllerLayout = await storageLayout(hre.artifacts, 'SimplexController')
+
+async function controllerWord(controller: `0x${string}`, label: string) {
+  const { slot } = controllerLayout.find(
+    (variable) => variable.label === label,
+  )!
+  return BigInt(
+    (await publicClient.getStorageAt({
+      address: controller,
+      slot: numberToHex(slot, { size: 32 }),
+    }))!,
+  )
+}
 
 async function timeOf(hash: `0x${string}`) {
   const { blockNumber } = await publicClient.waitForTransactionReceipt({ hash })
@@ -225,6 +246,12 @@ async function storedState(f: Fixture) {
   })
   return {
     controller: {
+      _initialized: await controllerWord(controller.address, '_initialized'),
+      base: await controllerWord(controller.address, 'base'),
+      _reentrancyStatus: await controllerWord(
+        controller.address,
+        '_reentrancyStatus',
+      ),
       owner: await controller.read.owner(),
       pendingOwner: await controller.read.pendingOwner(),
       beneficiary: await controller.read.beneficiary(),
@@ -302,6 +329,9 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
     const f = await load()
     const written = {
       controller: {
+        _initialized: 1n,
+        base: BigInt(f.baseRegistrar.address),
+        _reentrancyStatus: 1n,
         owner: getAddress(owner.address),
         pendingOwner: zeroAddress,
         beneficiary: getAddress(guardian.address),
