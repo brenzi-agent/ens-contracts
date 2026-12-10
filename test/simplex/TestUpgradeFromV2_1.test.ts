@@ -325,7 +325,7 @@ async function registerOnCredit(
 }
 
 describe('the upgrade from simplex-mainnet-v2.1', () => {
-  it('keeps every stored value through the upgrades of the controller, the sponsor and the name policy', async () => {
+  it('every stored value is unchanged after the upgrade of the controller, then of the sponsor, then of the name policy', async () => {
     const f = await load()
     const written = {
       controller: {
@@ -387,7 +387,7 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
     }
   })
 
-  it('lets the deployed sponsor register on credit between the upgrades of the controller and the sponsor', async () => {
+  it('a name is registered on credit through the deployed sponsor between the upgrades of the controller and the sponsor', async () => {
     const f = await load()
     await upgrade(f.controller, f.candidates.controller)
     await registerOnCredit(f, f.deployed.sponsor, 'midupgrade')
@@ -400,7 +400,7 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
   })
 
   describe('after the three upgrades', () => {
-    it('quotes resolutionPriceUSD as rentPriceUSD', async () => {
+    it('resolutionPriceUSD returns the price of rentPriceUSD', async () => {
       const f = await upgraded()
       const quote = { base: YEAR_PRICE_USD, premium: 0n }
       expect(await f.controller.read.resolutionPriceUSD([PAID, YEAR])).toEqual(
@@ -409,7 +409,7 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
       expect(await f.controller.read.rentPriceUSD([PAID, YEAR])).toEqual(quote)
     })
 
-    it('reads the switch that setPublicSalesOpen opened, and sets it with setDirectRegistrationOpen only', async () => {
+    it('the switch opened by setPublicSalesOpen is returned by directRegistrationOpen and publicSalesOpen, and is set by setDirectRegistrationOpen only', async () => {
       const f = await upgraded()
       const switches = () =>
         Promise.all([
@@ -432,7 +432,7 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
       expect(await switches()).toEqual([false, false])
     })
 
-    it('stores the end of a payable registration 14 days after its block, and 0 for the payable name registered before, which renews at once', async () => {
+    it('the dispute period of a payable registration ends 14 days after its block, and the payable name registered before has none and is renewed at once', async () => {
       const f = await upgraded()
       const hash = await f.controller.write.register([PAID_AFTER], {
         account: alice,
@@ -451,7 +451,7 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
       )
     })
 
-    it('registers on credit through the upgraded sponsor', async () => {
+    it('a name is registered on credit through the upgraded sponsor', async () => {
       const f = await upgraded()
       await registerOnCredit(f, f.sponsor, 'creditafter')
       expect(await f.baseRegistrar.read.ownerOf([id('creditafter')])).toBe(
@@ -463,7 +463,7 @@ describe('the upgrade from simplex-mainnet-v2.1', () => {
       expect(await f.sponsor.read.nonces([bob.address])).toBe(2n)
     })
 
-    it('skips a general name registered before, and reserves a community name registered before', async () => {
+    it('a general name registered before is skipped by addReservedNames, and a community name registered before is reserved', async () => {
       const f = await upgraded()
       const reserve = (label: string) =>
         f.namePolicy.write.addReservedNames([[label], Reason.Trademark], {
