@@ -1,5 +1,12 @@
 import hre from 'hardhat'
-import { getAddress, labelhash, numberToHex, zeroAddress } from 'viem'
+import {
+  encodeAbiParameters,
+  getAddress,
+  keccak256,
+  labelhash,
+  numberToHex,
+  zeroAddress,
+} from 'viem'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -68,6 +75,20 @@ async function controllerWord(controller: `0x${string}`, label: string) {
     (await publicClient.getStorageAt({
       address: controller,
       slot: numberToHex(slot, { size: 32 }),
+    }))!,
+  )
+}
+
+async function registrarAllowanceWord(sponsor: `0x${string}`) {
+  return BigInt(
+    (await publicClient.getStorageAt({
+      address: sponsor,
+      slot: keccak256(
+        encodeAbiParameters(
+          [{ type: 'address' }, { type: 'uint256' }],
+          [registrar.address, 0n],
+        ),
+      ),
     }))!,
   )
 }
@@ -297,6 +318,7 @@ async function storedState(f: Fixture) {
       nonces: await namePolicy.read.nonces([alice.address]),
     },
     sponsor: {
+      registrarAllowance: await registrarAllowanceWord(sponsor.address),
       nonces: await sponsor.read.nonces([bob.address]),
     },
     names: {
@@ -357,6 +379,7 @@ describe('the upgrade from simplex-mainnet-v2.2', () => {
         nonces: 1n,
       },
       sponsor: {
+        registrarAllowance: ALLOWANCE_USD - 2n * YEAR_PRICE_USD,
         nonces: 1n,
       },
       names: {
@@ -395,6 +418,7 @@ describe('the upgrade from simplex-mainnet-v2.2', () => {
   describe('after the three upgrades', () => {
     it('the guardian Safe, still the beneficiary, holds no guardian power until the owner sets the guardian', async () => {
       const f = await upgraded()
+      const until = await f.baseRegistrar.read.disputeUntil([id(PAID)])
       const powers = [
         [
           () =>
@@ -406,6 +430,13 @@ describe('the upgrade from simplex-mainnet-v2.2', () => {
         [
           () =>
             f.namePolicy.write.addReservedNames([['heldname'], Reason.Trademark], {
+              account: guardian,
+            }),
+          'NotOwnerOrGuardian',
+        ],
+        [
+          () =>
+            f.namePolicy.write.setReservationReason([[BRAND], Reason.Community], {
               account: guardian,
             }),
           'NotOwnerOrGuardian',
@@ -424,6 +455,10 @@ describe('the upgrade from simplex-mainnet-v2.2', () => {
             }),
           'NotGuardian',
         ],
+        [
+          () => f.controller.write.unregister([PAID, until], { account: guardian }),
+          'NotOwnerOrGuardian',
+        ],
       ] as const
       for (const [power, error] of powers)
         await expect(power()).toBeRevertedWithCustomError(error)
@@ -431,7 +466,11 @@ describe('the upgrade from simplex-mainnet-v2.2', () => {
       await f.controller.write.setGuardian([guardian.address], { account: owner })
       for (const [power] of powers) await power()
       expect(await f.controller.read.directRegistrationOpen()).toBe(false)
+      expect(await f.namePolicy.read.reservedNames([labelhash(BRAND)])).toBe(
+        Reason.Community,
+      )
       expect(await f.sponsor.read.registrarCredits([registrar.address])).toBe(2n)
+      expect(await f.baseRegistrar.read.nameExpires([id(PAID)])).toBe(0n)
     })
 
     it('withdraw pays the beneficiary when the owner calls it, and is refused to an account outside the roles', async () => {
