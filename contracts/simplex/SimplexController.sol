@@ -247,7 +247,7 @@ contract SimplexController is
     }
 
     /// @notice The contract allowed to call `registerSponsored` and
-    ///         `renewSponsored`: it stores the registrar allowances and verifies
+    ///         `renewSponsored`: it stores the registrar credits and verifies
     ///         the owner's signature.
     function setSponsor(address newSponsor) external onlyOwner {
         sponsor = newSponsor;
