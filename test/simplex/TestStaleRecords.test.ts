@@ -38,7 +38,7 @@ async function fixture() {
     [registrar.address, AMPLE_CREDITS],
     { account: guardian },
   )
-  await f.controller.write.setPublicSalesOpen([true], { account: owner })
+  await f.controller.write.setDirectRegistrationOpen([true], { account: owner })
   return f
 }
 const load = () => connection.networkHelpers.loadFixture(fixture)

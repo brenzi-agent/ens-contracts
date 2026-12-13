@@ -153,7 +153,7 @@ contract SimplexController is
     event SponsorChanged(address indexed sponsor);
     event DefaultResolverChanged(address indexed resolver);
     event NamePolicyChanged(address indexed namePolicy);
-    event PublicSalesOpenChanged(bool open);
+    event DirectRegistrationOpenChanged(bool open);
 
     error ReentrantCall();
     error NamePolicyMismatch();
@@ -276,9 +276,13 @@ contract SimplexController is
     /// @notice Open or close the payable registration path, so it is also the
     ///         pause switch. Held by the guardian as well as the
     ///         owner because an exploit in the payable path accrues harm per block.
-    function setPublicSalesOpen(bool open) external onlyOwnerOrBeneficiary {
+    function setDirectRegistrationOpen(bool open) external onlyOwnerOrBeneficiary {
         publicSalesOpen = open;
-        emit PublicSalesOpenChanged(open);
+        emit DirectRegistrationOpenChanged(open);
+    }
+
+    function directRegistrationOpen() external view returns (bool) {
+        return publicSalesOpen;
     }
 
     // --- Simplex admin functions ---
@@ -313,7 +317,7 @@ contract SimplexController is
         uint256 duration
     ) public view override returns (IPriceOracle.Price memory price) {
         bytes32 labelhash = keccak256(bytes(label));
-        price = _rentPrice(label, labelhash, duration);
+        price = _resolutionPrice(label, labelhash, duration);
     }
 
     function valid(string calldata label) public view returns (bool) {
@@ -359,7 +363,7 @@ contract SimplexController is
     }
 
     /// @param checkNft Skipped on the credited path, where `msg.sender` is the
-    ///        sponsor rather than the buyer.
+    ///        sponsor rather than the registrant.
     function _checkSimplexGates(
         string calldata label,
         bool checkNft
@@ -370,7 +374,6 @@ contract SimplexController is
             revert NftRequired();
     }
 
-    /// @dev The list price of `label` for `duration`, in attoUSD.
     /// @dev A re-registered name must not inherit the previous owner's records.
     ///      Nothing clears them on expiry: the registry keeps the node's resolver
     ///      pointer and the resolver keeps its data, so without this a squatter
@@ -393,10 +396,11 @@ contract SimplexController is
         }
     }
 
-    function rentPriceUSD(
+    /// @dev The list price of `label` for `duration`, in attoUSD.
+    function resolutionPriceUSD(
         string calldata label,
         uint256 duration
-    ) external view returns (IPriceOracle.Price memory) {
+    ) public view returns (IPriceOracle.Price memory) {
         return
             prices.priceUSD(
                 label,
@@ -405,10 +409,17 @@ contract SimplexController is
             );
     }
 
-    /// @notice Register and pay. Gated by the public sales switch; the credited
-    ///         and reserved paths are not. Registers to the caller only:
-    ///         registering for someone else goes through `SimplexSponsor` and
-    ///         needs their signature.
+    function rentPriceUSD(
+        string calldata label,
+        uint256 duration
+    ) external view returns (IPriceOracle.Price memory) {
+        return resolutionPriceUSD(label, duration);
+    }
+
+    /// @notice Register and pay for resolution. Gated by the direct
+    ///         registration switch; the credited and reserved paths are not.
+    ///         Registers to the caller only: registering for someone else goes
+    ///         through `SimplexSponsor` and needs their signature.
     function register(
         Registration calldata registration
     ) public payable override nonReentrant {
@@ -419,7 +430,7 @@ contract SimplexController is
         _checkSimplexGates(registration.label, true);
 
         bytes32 labelhash = keccak256(bytes(registration.label));
-        IPriceOracle.Price memory price = _rentPrice(
+        IPriceOracle.Price memory price = _resolutionPrice(
             registration.label,
             labelhash,
             registration.duration
@@ -449,7 +460,7 @@ contract SimplexController is
             revert DisputeDaysOutOfRange(disputeDays);
         _checkSimplexGates(registration.label, false);
 
-        // Zero cost in the event, and no `_rentPrice` call: nothing is paid on
+        // Zero cost in the event, and no `_resolutionPrice` call: nothing is paid on
         // this path, so the wei figure would be a quote rather than a payment —
         // and reading it would couple the sponsored flow to the ETH/USD feed,
         // which is the one dependency this path exists without. What was
@@ -555,7 +566,7 @@ contract SimplexController is
     ) external payable override nonReentrant {
         bytes32 labelhash = keccak256(bytes(label));
 
-        IPriceOracle.Price memory price = _rentPrice(label, labelhash, duration);
+        IPriceOracle.Price memory price = _resolutionPrice(label, labelhash, duration);
         if (msg.value < price.base) revert InsufficientValue();
 
         _renewCore(label, labelhash, duration, price.base, referrer, MAX_REGISTRATION_DURATION, msg.sender);
@@ -632,7 +643,7 @@ contract SimplexController is
 
     /* Internal functions */
 
-    function _rentPrice(
+    function _resolutionPrice(
         string calldata label,
         bytes32 labelhash,
         uint256 duration
@@ -661,7 +672,7 @@ contract SimplexController is
     // 49 -> 48 when `_reentrancyStatus` was added (reentrancy guard).
     uint256 private _reentrancyStatus;
 
-    /// @dev Guardian key: the registrar allowance (on the sponsor), the sales switch, and `withdraw`'s payee.
+    /// @dev Guardian key: the registrar allowance (on the sponsor), the direct registration switch, and `withdraw`'s payee.
     address public beneficiary;
     address public sponsor;
     /// @dev The resolver `registerReserved` points a brand's name at.
