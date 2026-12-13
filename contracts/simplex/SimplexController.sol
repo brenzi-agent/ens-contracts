@@ -124,6 +124,7 @@ contract SimplexController is
     error NotBeneficiary();
     error NotGuardian();
     error NotOwnerOrGuardian();
+    error NotOwnerGuardianOrBeneficiary();
     error PublicSalesClosed();
     error OwnerMustBeCaller();
     error NotSponsor();
@@ -640,8 +641,10 @@ contract SimplexController is
     }
 
     /// @notice Pays the beneficiary, never `owner()`, so revenue is independent of
-    ///         the admin key. Permissionless to call.
+    ///         the admin key. Callable by the owner, the guardian and the beneficiary.
     function withdraw() public nonReentrant {
+        if (msg.sender != owner() && msg.sender != guardian && msg.sender != beneficiary)
+            revert NotOwnerGuardianOrBeneficiary();
         address payee = beneficiary;
         if (payee == address(0)) revert ZeroAddress();
         (bool ok, ) = payable(payee).call{value: address(this).balance}("");

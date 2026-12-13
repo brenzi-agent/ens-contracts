@@ -65,14 +65,14 @@ describe('beneficiary', () => {
     ).toBeRevertedWithCustomError('ZeroAddress')
   })
 
-  it('withdraw pays the beneficiary, not the owner, and anyone may call it', async () => {
+  it('withdraw pays the beneficiary, not the owner, also when the owner calls it', async () => {
     const { controller } = await load()
     await testClient.setBalance({
       address: controller.address,
       value: parseEther('1'),
     })
     const before = await publicClient.getBalance({ address: guardian.address })
-    await controller.write.withdraw({ account: alice })
+    await controller.write.withdraw({ account: owner })
     const after = await publicClient.getBalance({ address: guardian.address })
     expect(after - before).toBe(parseEther('1'))
     expect(await publicClient.getBalance({ address: controller.address })).toBe(
@@ -99,6 +99,27 @@ describe('guardian', () => {
     ).toBeRevertedWithCustomError('ZeroAddress')
   })
 
+  it('withdraw is called by the owner, the guardian or the beneficiary, and refused to anyone else', async () => {
+    const { controller } = await loadApart()
+    await testClient.setBalance({
+      address: controller.address,
+      value: parseEther('1'),
+    })
+    await expect(
+      controller.write.withdraw({ account: alice }),
+    ).toBeRevertedWithCustomError('NotOwnerGuardianOrBeneficiary')
+    for (const account of [owner, guardian, treasury]) {
+      await testClient.setBalance({
+        address: controller.address,
+        value: parseEther('1'),
+      })
+      await controller.write.withdraw({ account })
+      expect(
+        await publicClient.getBalance({ address: controller.address }),
+      ).toBe(0n)
+    }
+  })
+
   it('leaves a beneficiary apart from it with withdraw() and none of its powers', async () => {
     const { controller, namePolicy, sponsor } = await loadApart()
     await testClient.setBalance({
@@ -106,7 +127,7 @@ describe('guardian', () => {
       value: parseEther('1'),
     })
     const before = await publicClient.getBalance({ address: treasury.address })
-    await controller.write.withdraw({ account: alice })
+    await controller.write.withdraw({ account: guardian })
     expect(
       (await publicClient.getBalance({ address: treasury.address })) - before,
     ).toBe(parseEther('1'))

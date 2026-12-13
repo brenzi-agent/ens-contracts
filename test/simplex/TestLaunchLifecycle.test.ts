@@ -1174,13 +1174,16 @@ describe('launch lifecycle', () => {
       await controller.write.setDirectRegistrationOpen([true], { account: guardian })
     })
 
-    it('withdraw pays the guardian, and anyone may call it', async () => {
+    it('withdraw pays the guardian, and only the owner, the guardian and the beneficiary may call it', async () => {
       const balance = await publicClient.getBalance({
         address: controller.address,
       })
       expect(balance).toBeGreaterThan(0n)
+      await expect(
+        controller.write.withdraw({ account: bob }),
+      ).toBeRevertedWithCustomError('NotOwnerGuardianOrBeneficiary')
       const before = await publicClient.getBalance({ address: guardian.address })
-      await controller.write.withdraw({ account: bob })
+      await controller.write.withdraw({ account: admin })
       expect(
         (await publicClient.getBalance({ address: guardian.address })) - before,
       ).toBe(balance)
