@@ -12,7 +12,7 @@ import {SimplexController} from "../../simplex/SimplexController.sol";
 ///         no value; it registers a name to anyone but itself only with that
 ///         owner's `RegisterName` signature. The guardian is the controller's
 ///         `beneficiary`, and the controller's owner can replace this contract.
-contract SimplexSponsorV2_1 {
+contract SimplexSponsorV2_2 {
     bytes32 private constant _EIP712_DOMAIN_TYPEHASH =
         keccak256(
             "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
@@ -78,7 +78,7 @@ contract SimplexSponsorV2_1 {
     ) external {
         if (registration.owner != msg.sender)
             _consumeIntent(registration, disputeDays, nonce, deadline, sig);
-        IPriceOracle.Price memory usd = controller.rentPriceUSD(
+        IPriceOracle.Price memory usd = controller.resolutionPriceUSD(
             registration.label,
             registration.duration
         );
@@ -97,7 +97,7 @@ contract SimplexSponsorV2_1 {
         // Base only, matching the payable `renew`, which charges `price.base`.
         // The premium is the expired-name auction price and is owed on
         // re-registration, never on renewing a name you already hold.
-        _spendAllowance(controller.rentPriceUSD(label, duration).base);
+        _spendAllowance(controller.resolutionPriceUSD(label, duration).base);
         controller.renewSponsored(label, duration, referrer, holder);
     }
 

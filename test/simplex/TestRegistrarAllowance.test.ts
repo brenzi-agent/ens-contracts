@@ -388,7 +388,7 @@ describe('the upgrade of the deployed sponsor to credits', () => {
     const f = await load()
     const { contract: deployed, proxyAdmin } = await deployBehindProxy(
       connection,
-      'SimplexSponsorV2_1',
+      'SimplexSponsorV2_2',
       [f.controller.address],
       owner.address,
     )
