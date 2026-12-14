@@ -62,6 +62,13 @@ async function approve(ensRegistry: any, subnames: any, account: any) {
   await ensRegistry.write.setApprovalForAll([subnames.address, true], { account })
 }
 
+async function createFive(subnames: any) {
+  for (const label of ['one', 'two', 'three', 'four', 'five'])
+    await subnames.write.createSubname([ALICE_NODE, label], {
+      account: aliceAccount,
+    })
+}
+
 describe('SubnameRegistrar (soulbound)', () => {
   describe('createSubname', () => {
     it('creates a registrar-owned subname whose effective owner is the 2LD holder', async () => {
@@ -115,6 +122,28 @@ describe('SubnameRegistrar (soulbound)', () => {
           account: aliceAccount,
         }),
       ).rejects.toThrow('LabelTooLong')
+    })
+
+    it('rejects a sixth subname of a name', async () => {
+      const { ensRegistry, subnames } = await loadFixture()
+      await approve(ensRegistry, subnames, aliceAccount)
+      await createFive(subnames)
+      await expect(
+        subnames.write.createSubname([ALICE_NODE, 'six'], {
+          account: aliceAccount,
+        }),
+      ).toBeRevertedWithString('subname limit')
+      expect(await subnames.read.childrenLength([ALICE_NODE])).toBe(5n)
+    })
+
+    it('accepts re-creating one of five subnames', async () => {
+      const { ensRegistry, subnames } = await loadFixture()
+      await approve(ensRegistry, subnames, aliceAccount)
+      await createFive(subnames)
+      await subnames.write.createSubname([ALICE_NODE, 'one'], {
+        account: aliceAccount,
+      })
+      expect(await subnames.read.childrenLength([ALICE_NODE])).toBe(5n)
     })
   })
 
@@ -189,33 +218,20 @@ describe('SubnameRegistrar (soulbound)', () => {
   })
 
   describe('depth', () => {
-    it('supports a subname of a subname (ownerOf walks up to the 2LD)', async () => {
+    it('rejects a subname of a subname', async () => {
       const { ensRegistry, subnames } = await loadFixture()
       await approve(ensRegistry, subnames, aliceAccount)
       await subnames.write.createSubname([ALICE_NODE, 'mobile'], {
         account: aliceAccount,
       })
       const mobileNode = subnode(ALICE_NODE, 'mobile')
-      // alice is the effective owner of mobile, so she can create under it.
-      // The registrar already owns mobile, so no extra approval is needed.
-      await subnames.write.createSubname([mobileNode, 'work'], {
-        account: aliceAccount,
-      })
-      const deepNode = subnode(mobileNode, 'work')
-      expect(await ensRegistry.read.owner([deepNode])).toBe(
-        getAddress(subnames.address),
-      )
-      expect(await subnames.read.ownerOf([BigInt(deepNode)])).toBe(
-        getAddress(aliceAccount.address),
-      )
-      // the whole tree follows the NFT
-      await ensRegistry.write.setSubnodeOwner([
-        namehash('testing'),
-        labelhash('alice'),
-        bobAccount.address,
-      ])
-      expect(await subnames.read.ownerOf([BigInt(deepNode)])).toBe(
-        getAddress(bobAccount.address),
+      await expect(
+        subnames.write.createSubname([mobileNode, 'work'], {
+          account: aliceAccount,
+        }),
+      ).toBeRevertedWithString('subname limit')
+      expect(await ensRegistry.read.owner([subnode(mobileNode, 'work')])).toBe(
+        zeroAddress,
       )
     })
   })
@@ -248,6 +264,19 @@ describe('SubnameRegistrar (soulbound)', () => {
           account: bobAccount,
         }),
       ).rejects.toThrow('NotParentOwner')
+    })
+
+    it('frees the place of the deleted subname under the limit', async () => {
+      const { ensRegistry, subnames } = await loadFixture()
+      await approve(ensRegistry, subnames, aliceAccount)
+      await createFive(subnames)
+      await subnames.write.deleteSubname([ALICE_NODE, 'one'], {
+        account: aliceAccount,
+      })
+      await subnames.write.createSubname([ALICE_NODE, 'six'], {
+        account: aliceAccount,
+      })
+      expect(await subnames.read.childrenLength([ALICE_NODE])).toBe(5n)
     })
   })
 

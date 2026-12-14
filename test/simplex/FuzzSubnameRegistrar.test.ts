@@ -67,7 +67,7 @@ describe('SubnameRegistrar (fuzz)', () => {
     for (const seed of [1, 42, 7777]) {
       const { ensRegistry, subnames } = await loadFixture()
       const rnd = mulberry32(seed)
-      const labels = Array.from({ length: 14 }, (_, i) => `sub-${seed}-${i}`)
+      const labels = Array.from({ length: 5 }, (_, i) => `sub-${seed}-${i}`)
       const indexed = new Set<string>()
 
       for (let step = 0; step < 40; step++) {
