@@ -115,7 +115,8 @@
   ],
   "SimplexSponsor": [
     "0:0+32 SimplexSponsor.registrarAllowance mapping(address => uint256)",
-    "1:0+32 SimplexSponsor.nonces mapping(address => uint256)"
+    "1:0+32 SimplexSponsor.nonces mapping(address => uint256)",
+    "2:0+32 SimplexSponsor.registrarCredits mapping(address => uint256)"
   ],
   "UniversalResolver": []
 }

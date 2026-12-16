@@ -795,8 +795,8 @@ export async function signGeneralTermsForRenewal(
   return [tokenId, expires, duration, GENERAL_TERMS, holder, nonce, FAR_FUTURE, sig]
 }
 
-/** Enough allowance that a test never has to think about it: $1000. */
-export const AMPLE_ALLOWANCE = 1000n * 10n ** 18n
+/** Enough credits that a test never has to think about them: 100 name-years. */
+export const AMPLE_CREDITS = 100n
 
 /** SimplexNamePolicy.Reason. Append-only on chain: these numbers are storage. */
 export const Reason = {

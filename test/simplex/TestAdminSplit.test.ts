@@ -106,10 +106,10 @@ describe('admin split', () => {
   })
 
   describe('guardian only, owner rejected', () => {
-    it('setRegistrarAllowance and setBeneficiary', async () => {
+    it('setRegistrarCredits and setBeneficiary', async () => {
       const { controller, sponsor } = await load()
       await expect(
-        sponsor.write.setRegistrarAllowance([alice.address, 1n], {
+        sponsor.write.setRegistrarCredits([alice.address, 1n], {
           account: owner,
         }),
       ).toBeRevertedWithCustomError('NotBeneficiary')
@@ -117,10 +117,10 @@ describe('admin split', () => {
         controller.write.setBeneficiary([alice.address], { account: owner }),
       ).toBeRevertedWithCustomError('NotBeneficiary')
 
-      await sponsor.write.setRegistrarAllowance([alice.address, 1n], {
+      await sponsor.write.setRegistrarCredits([alice.address, 1n], {
         account: guardian,
       })
-      expect(await sponsor.read.registrarAllowance([alice.address])).toBe(1n)
+      expect(await sponsor.read.registrarCredits([alice.address])).toBe(1n)
     })
   })
 })
