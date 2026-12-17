@@ -277,17 +277,47 @@ it is moved and `__gap` is untouched.
       a `receive` are refused, and the calldata of `ProxyAdmin.upgradeAndCall`
       is printed. Update `test/simplex/__snapshots__/storageLayouts.json` in the
       same commit and review its diff.
-- [ ] **Run an upgrade test of the contract being upgraded.** Copy the source
-      file of its deployed version, from the tag of that deployment, to
-      `contracts/test/upgrades/` under another contract name, with its relative
-      imports pointed at `contracts/`; a duplicated interface is referenced by
-      its fully qualified name. Deploy the copy
-      behind a `TransparentUpgradeableProxy`, write every stored variable,
-      upgrade through the `ProxyAdmin` with the intended `data`, and assert
-      every value and the guard of the `data` function. The copy is compiled
-      with the base contracts of the current tree, so the `data` function and
-      the values it writes are checked by the test, and the layout against the
-      deployed implementation by `scripts/prepare-upgrade.mjs`.
+- [ ] **Run the test suite on the stack upgraded from the previous release.**
+      Before a batch is proposed, `PREVIOUS_RELEASE` in the job `upgraded` of
+      `.github/workflows/simplex.yml` names the tag of this repository that
+      mainnet runs, and `RELEASE_BATCH` beside it lists by contract name the
+      batch's proxies, in the batch's order, and the contracts without a proxy
+      that the release deploys again. The job checks out that tag in a git
+      worktree outside the checkout of the repository and compiles it. With
+      `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `stackDeployment`
+      (`test/simplex/fixtures/namesV2.ts`) deploys from it each of the eight
+      contracts, behind its proxy, and each of `SimplexPriceOracle`,
+      `MetadataRenderer` and `DummyGatewayProvider` that a setup in
+      `test/simplex` deploys, except in `TestLaunchLifecycle`, whose tests are
+      the steps of the deployment itself; a contract without a proxy that
+      `RELEASE_BATCH` names is deployed from the current build. The setup's
+      calls are made to that code. Code is compared by its creation code
+      without the metadata. The deployment of a contract without a proxy fails
+      when that contract differs from the current build and `RELEASE_BATCH`
+      does not name it. A setup that deploys a proxy ends with the upgrade
+      step, which fails at a name in `RELEASE_BATCH` that equals the previous
+      build, and unless the proxies of the setup whose implementation differs
+      from the current build are the batch's proxies among them; these are then
+      upgraded to the current build through their `ProxyAdmin`s with empty
+      `data`, in the batch's order, and each upgrade is printed. The tests are
+      then run on that stack; the contracts that a test deploys itself and the
+      other contracts are deployed from the current build, and the upstream
+      tests are run on it. A release whose upgrade passes `data`, changes only
+      constructor arguments, adds a contract or adds a constructor input
+      changes the fixture with it. The previous version is built from its tag
+      and the current one from the branch, so the tree contains the sources of
+      the current version only.
+- [ ] **Rehearse the batch on a mainnet fork.**
+      `RELEASE=<name> node scripts/rehearse-release.mjs` of
+      simplex-chat/simplex-namespace-contract executes each batch of the
+      release as signed, on a fork of mainnet at the block in its `FORK_BLOCK`,
+      passed to the network `mainnetFork` of `hardhat.config.ts` as
+      `MAINNET_FORK_BLOCK`, or, without it, at the block that Hardhat chooses,
+      on the code and state deployed there. It checks the implementation slot
+      of each upgraded proxy, reads the getters of the upgraded contracts and
+      the values the release names before and after the batch, and runs the
+      release's own checks. The state that mainnet holds before the batch is
+      tested by this rehearsal.
 - [ ] **Run `test/simplex/TestControllerStorageLayout.test.ts`.** In it, raw
       slots of a deployed proxy are read, and the packing and the reserved
       slots are asserted directly.
@@ -349,16 +379,10 @@ it is moved and `__gap` is untouched.
       `INTENDED` is sent after that contract's upgrade, or with it in one Safe
       MultiSend batch. A changed signature is a dropped and an added function
       at once, so the upgrades of the contract and of its callers are sent in
-      one batch, simulated on a mainnet fork before it is proposed. Such a
-      batch is prepared by the batch extension of `scripts/prepare-upgrade.mjs`
-      delivered with the tooling of #51 (brenzi/simplex-namespace-contract#19),
-      before #51's batch: each candidate is prepared, the Safe MultiSend is
-      assembled and simulated on a mainnet fork with the admin Safe
-      impersonated, and each implementation slot is compared with its
-      candidate. The same simulation and comparison are applied to every single
-      upgrade. A function that the names service or the dApp calls is dropped
-      only after they call its successor, except by the replacement way of
-      invariant 5, named in the upgrade's plan.
+      one batch, rehearsed on a mainnet fork before it is proposed, as the item
+      "Rehearse the batch on a mainnet fork" states. A function that the names
+      service or the dApp calls is dropped only after they call its successor,
+      except by the replacement way of invariant 5, named in the upgrade's plan.
 - [ ] **Keep the EIP-712 pin tests.** The six domains are pinned by
       `TestEip712Domains.test.ts`, and the twelve `*_TYPEHASH` values by
       `TestApproveAllWithSig`, `TestApproveClaimWithSig`,
