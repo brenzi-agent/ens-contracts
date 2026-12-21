@@ -41,7 +41,7 @@ const YEAR = 365n * DAY
 const HOUR = 60n * 60n
 const PERIOD = 7n * DAY
 const ETH_USD = 2000n * 10n ** 8n
-const PRICE = (50n * 10n ** 18n * 10n ** 8n) / ETH_USD
+const PRICE = (2n * 50n * 10n ** 18n * 10n ** 8n) / ETH_USD
 
 const State = {
   Unregistered: 0,
@@ -166,7 +166,6 @@ async function register(
       random(1),
       period,
       links(address),
-      1,
       await confirmations(domains, domain, token),
     ],
     { account, value: PRICE },
@@ -217,7 +216,7 @@ describe('WebDomains', () => {
       ])
       const good = await confirmations(domains, 'acme.com', token)
       const register = (c: typeof good) =>
-        domains.write.register(['acme.com', random(1), PERIOD, [], 1, c], {
+        domains.write.register(['acme.com', random(1), PERIOD, [], c], {
           account: alice,
           value: PRICE,
         })
@@ -496,7 +495,6 @@ describe('WebDomains', () => {
           'acme.com',
           random(2),
           links('https://smp.example/bob'),
-          1,
           await confirmations(domains, 'acme.com', token),
         ],
         { account: bob, value: PRICE },
@@ -539,7 +537,6 @@ describe('WebDomains', () => {
           'acme.com',
           random(2),
           [],
-          1,
           await confirmations(domains, 'acme.com', token),
         ],
         { account: bob, value: PRICE },
@@ -559,7 +556,7 @@ describe('WebDomains', () => {
       )
       await expect(
         domains.write.register(
-          ['acme.com', random(1), PERIOD, [], 1, aliceConfirmations],
+          ['acme.com', random(1), PERIOD, [], aliceConfirmations],
           { account: alice, value: PRICE },
         ),
       ).toBeRevertedWithCustomError('WrongState')
@@ -592,7 +589,6 @@ describe('WebDomains', () => {
           'acme.com',
           random(2),
           [],
-          1,
           await confirmations(domains, 'acme.com', token),
         ],
         { account: bob, value: PRICE },
@@ -606,7 +602,7 @@ describe('WebDomains', () => {
   describe('payment', () => {
     it("relays the owner's signed call, paid with the registrar's credits", async () => {
       const { domains } = await load()
-      await domains.write.setRegistrarCredits([registrar.address, 2], {
+      await domains.write.setRegistrarCredits([registrar.address, 3], {
         account: guardian,
       })
       const token = await domains.read.tokenOf([
@@ -622,7 +618,6 @@ describe('WebDomains', () => {
           random(1),
           PERIOD,
           links('https://smp.example/k'),
-          1,
           await confirmations(domains, 'acme.com', token),
         ],
       })
@@ -663,23 +658,29 @@ describe('WebDomains', () => {
       ).toBeRevertedWithCustomError('InvalidNonce')
     })
 
-    it('expires after the paid term, can be renewed in the grace period, then becomes free', async () => {
+    it('runs for 2 years, expires, can be renewed for 2 years in the grace period, then becomes free', async () => {
       const { domains } = await load()
-      await registered(domains, 'acme.com', alice.address)
+      await register(domains, 'acme.com', alice.address)
+      const { pending } = await info(domains, 'acme.com')
+      await wait(DAY)
+      await confirmAll(domains)
       const node = namehash('acme.com')
       const { paidUntil } = await info(domains, 'acme.com')
+      expect(paidUntil).toBe(pending.effectiveAt + 2n * YEAR)
       await wait(paidUntil - (await now()) + 1n)
       await confirmAll(domains)
       expect((await info(domains, 'acme.com')).state).toBe(State.Expired)
 
-      await domains.write.renew([node, 1], { account: bob, value: PRICE })
-      expect((await info(domains, 'acme.com')).paidUntil).toBe(paidUntil + YEAR)
+      await domains.write.renew([node], { account: bob, value: PRICE })
+      expect((await info(domains, 'acme.com')).paidUntil).toBe(
+        paidUntil + 2n * YEAR,
+      )
       expect((await info(domains, 'acme.com')).state).toBe(State.Verified)
       await expect(
-        domains.write.renew([node, 3], { account: bob, value: PRICE * 3n }),
+        domains.write.renew([node], { account: bob, value: PRICE }),
       ).toBeRevertedWithCustomError('TermTooLong')
 
-      await wait(YEAR + 90n * DAY + 1n)
+      await wait(2n * YEAR + 90n * DAY + 1n)
       await confirmAll(domains)
       expect((await info(domains, 'acme.com')).state).toBe(State.Unregistered)
       await register(domains, 'acme.com', bob.address)
@@ -700,9 +701,9 @@ describe('WebDomains', () => {
       await domains.write.withdrawFunds([PRICE], { account: guardian })
     })
 
-    it('charges the base yearly price of .simplex names in ETH, and refunds the excess', async () => {
+    it('charges 2 years at the base yearly price of .simplex names in ETH, and refunds the excess', async () => {
       const { domains } = await load()
-      expect(await domains.read.price([1])).toBe(PRICE)
+      expect(await domains.read.price()).toBe(PRICE)
       const token = await domains.read.tokenOf([
         'acme.com',
         alice.address,
@@ -715,7 +716,6 @@ describe('WebDomains', () => {
             random(1),
             PERIOD,
             [],
-            1,
             await confirmations(domains, 'acme.com', token),
           ],
           { account: alice, value: PRICE - 1n },
@@ -727,7 +727,6 @@ describe('WebDomains', () => {
           random(1),
           PERIOD,
           [],
-          1,
           await confirmations(domains, 'acme.com', token),
         ],
         { account: alice, value: PRICE * 2n },

@@ -86,7 +86,6 @@ interface IWebDomains {
     error InvalidDomain();
     error InvalidLabel();
     error InvalidPeriod(uint64 period);
-    error InvalidYears(uint8 numYears);
     error TermTooLong(uint64 paidUntil);
     error InvalidConfirmation(uint8 oracle);
     error NotOwner();
@@ -114,7 +113,6 @@ interface IWebDomains {
         bytes32 random,
         uint64 period,
         Text[] calldata links,
-        uint8 numYears,
         Confirmation[2] calldata confirmations
     ) external payable;
 
@@ -122,7 +120,6 @@ interface IWebDomains {
         string calldata domain,
         bytes32 random,
         Text[] calldata links,
-        uint8 numYears,
         Confirmation[2] calldata confirmations
     ) external payable;
 
@@ -144,7 +141,7 @@ interface IWebDomains {
 
     function cancel(bytes32 node) external;
 
-    function renew(bytes32 node, uint8 numYears) external payable;
+    function renew(bytes32 node) external payable;
 
     function claimRefund() external;
 
@@ -215,7 +212,7 @@ interface IWebDomains {
 
     function nodeOf(string calldata domain) external pure returns (bytes32);
 
-    function price(uint8 numYears) external view returns (uint256);
+    function price() external view returns (uint256);
 
     function confirmationDigest(
         string memory domain,

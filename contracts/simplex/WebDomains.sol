@@ -15,7 +15,8 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
     uint64 public constant CONFIRMATION_VALIDITY = 3 days;
     uint64 public constant CONFIRMATION_MAX_AGE = 1 hours;
     uint64 public constant GRACE_PERIOD = 90 days;
-    uint8 public constant MAX_YEARS = 3;
+    uint8 public constant TERM_YEARS = 2;
+    uint8 public constant MAX_YEARS_AHEAD = 3;
     uint256 public constant MAX_SUBDOMAINS = 5;
     uint256 public constant MAX_LINKS = 16;
     uint64 private constant YEAR = 365 days;
@@ -50,7 +51,6 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         address payer;
         uint256 amount;
         uint256 credits;
-        uint8 numYears;
     }
 
     struct Record {
@@ -108,7 +108,6 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         bytes32 random,
         uint64 period,
         Text[] calldata links,
-        uint8 numYears,
         Confirmation[2] calldata confirmations
     ) external payable {
         bytes32 node = nodeOf(domain);
@@ -124,7 +123,7 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
             _nodes.push(node);
         }
         uint32 version = _stageLinks(node, links);
-        _escrow(r, numYears);
+        _escrow(r);
         _request(
             node,
             r,
@@ -146,7 +145,6 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         string calldata domain,
         bytes32 random,
         Text[] calldata links,
-        uint8 numYears,
         Confirmation[2] calldata confirmations
     ) external payable {
         bytes32 node = nodeOf(domain);
@@ -160,7 +158,7 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         bytes32 token = tokenOf(domain, account, random);
         _checkConfirmations(domain, token, confirmations);
         uint32 version = _stageLinks(node, links);
-        _escrow(r, numYears);
+        _escrow(r);
         uint64 period = r.core.period;
         if (r.pending.kind != ChangeKind.None)
             emit ChangeDropped(node, r.pending.kind);
@@ -285,15 +283,15 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         emit ChangeCancelled(node, kind);
     }
 
-    function renew(bytes32 node, uint8 numYears) external payable {
+    function renew(bytes32 node) external payable {
         Record storage r = _settle(node);
         State s = _state(r.core, r.pending);
         if (s != State.Verified && s != State.Unverified && s != State.Expired)
             revert WrongState(s);
-        uint64 paidUntil = r.core.paidUntil + uint64(numYears) * YEAR;
-        if (paidUntil > block.timestamp + uint64(MAX_YEARS) * YEAR)
+        uint64 paidUntil = r.core.paidUntil + uint64(TERM_YEARS) * YEAR;
+        if (paidUntil > block.timestamp + uint64(MAX_YEARS_AHEAD) * YEAR)
             revert TermTooLong(paidUntil);
-        Payment memory payment = _pay(numYears);
+        Payment memory payment = _pay();
         r.core.paidUntil = paidUntil;
         emit Renewed(node, paidUntil);
         _refundExcess(payment.amount);
@@ -526,13 +524,13 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         return keccak256(abi.encodePacked(node, _labelHash(b, 0, end)));
     }
 
-    function price(uint8 numYears) public view returns (uint256) {
+    function price() public view returns (uint256) {
         SimplexPriceOracle oracle = priceOracle;
         int256 answer = oracle.usdOracle().latestAnswer();
         if (answer <= 0) revert SimplexPriceOracle.InvalidPriceFeed(answer);
         return
             (oracle.basePriceCentsPerYear() *
-                numYears *
+                TERM_YEARS *
                 ATTO_PER_CENT *
                 oracle.usdOracleScale()) / uint256(answer);
     }
@@ -583,7 +581,7 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
 
     function _apply(bytes32 node, Record storage r) private {
         Change memory p = r.pending;
-        r.core = _applied(r.core, p, r.payment.numYears);
+        r.core = _applied(r.core, p);
         if (p.kind == ChangeKind.Register || p.kind == ChangeKind.Takeover) {
             _clearSubdomains(r, node);
             r.offeredTo = address(0);
@@ -620,7 +618,7 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         c = r.core;
         p = r.pending;
         if (_due(p)) {
-            c = _applied(c, p, r.payment.numYears);
+            c = _applied(c, p);
             delete p;
         }
     }
@@ -653,8 +651,7 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
 
     function _applied(
         Core memory c,
-        Change memory p,
-        uint8 numYears
+        Change memory p
     ) private pure returns (Core memory) {
         if (p.kind == ChangeKind.Register || p.kind == ChangeKind.Takeover) {
             uint64[2] memory none;
@@ -663,7 +660,7 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
                     owner: p.account,
                     token: p.token,
                     period: p.period,
-                    paidUntil: p.effectiveAt + uint64(numYears) * YEAR,
+                    paidUntil: p.effectiveAt + uint64(TERM_YEARS) * YEAR,
                     linksVersion: p.linksVersion,
                     withdrawnAt: none
                 });
@@ -762,26 +759,23 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         }
     }
 
-    function _escrow(Record storage r, uint8 numYears) private {
-        r.payment = _pay(numYears);
+    function _escrow(Record storage r) private {
+        r.payment = _pay();
         _reserved += r.payment.amount;
     }
 
-    function _pay(uint8 numYears) private returns (Payment memory payment) {
-        if (numYears == 0 || numYears > MAX_YEARS)
-            revert InvalidYears(numYears);
+    function _pay() private returns (Payment memory payment) {
         address payer = _payer();
         payment.payer = payer;
-        payment.numYears = numYears;
         if (msg.value == 0) {
             uint256 available = registrarCredits[payer];
-            if (available < numYears)
-                revert InsufficientCredits(numYears, available);
-            registrarCredits[payer] = available - numYears;
-            payment.credits = numYears;
+            if (available < TERM_YEARS)
+                revert InsufficientCredits(TERM_YEARS, available);
+            registrarCredits[payer] = available - TERM_YEARS;
+            payment.credits = TERM_YEARS;
             return payment;
         }
-        uint256 cost = price(numYears);
+        uint256 cost = price();
         if (msg.value < cost) revert InsufficientPayment(cost, msg.value);
         payment.amount = cost;
     }
