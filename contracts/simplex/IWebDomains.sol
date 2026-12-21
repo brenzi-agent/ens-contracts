@@ -87,6 +87,7 @@ interface IWebDomains {
     error InvalidLabel();
     error InvalidPeriod(uint64 period);
     error InvalidYears(uint8 numYears);
+    error TermTooLong(uint64 paidUntil);
     error InvalidConfirmation(uint8 oracle);
     error NotOwner();
     error NotOracle();

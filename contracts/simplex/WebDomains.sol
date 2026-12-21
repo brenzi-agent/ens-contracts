@@ -290,9 +290,12 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
         State s = _state(r.core, r.pending);
         if (s != State.Verified && s != State.Unverified && s != State.Expired)
             revert WrongState(s);
+        uint64 paidUntil = r.core.paidUntil + uint64(numYears) * YEAR;
+        if (paidUntil > block.timestamp + uint64(MAX_YEARS) * YEAR)
+            revert TermTooLong(paidUntil);
         Payment memory payment = _pay(numYears);
-        r.core.paidUntil += uint64(numYears) * YEAR;
-        emit Renewed(node, r.core.paidUntil);
+        r.core.paidUntil = paidUntil;
+        emit Renewed(node, paidUntil);
         _refundExcess(payment.amount);
     }
 

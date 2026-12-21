@@ -653,6 +653,9 @@ describe('WebDomains', () => {
       await domains.write.renew([node, 1], { account: bob, value: PRICE })
       expect((await info(domains, 'acme.com')).paidUntil).toBe(paidUntil + YEAR)
       expect((await info(domains, 'acme.com')).state).toBe(State.Verified)
+      await expect(
+        domains.write.renew([node, 3], { account: bob, value: PRICE * 3n }),
+      ).toBeRevertedWithCustomError('TermTooLong')
 
       await wait(YEAR + 90n * DAY + 1n)
       await confirmAll(domains)
