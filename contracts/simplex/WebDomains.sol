@@ -452,14 +452,19 @@ contract WebDomains is IWebDomains, Initializable, Ownable2StepUpgradeable {
             bytes32 node,
             string memory domain,
             bytes32 token,
-            bytes32 pendingToken
+            bytes32 pendingToken,
+            uint64[2] memory withdrawnAt
         )
     {
         node = _nodes[index];
         Record storage r = _records[node];
         (Core memory c, Change memory p) = _effective(r);
         domain = r.domain;
-        token = c.token;
+        State s = _state(c, p);
+        if (s != State.Unregistered && s != State.Pending) {
+            token = c.token;
+            withdrawnAt = c.withdrawnAt;
+        }
         if (p.kind == ChangeKind.Register || p.kind == ChangeKind.Takeover)
             pendingToken = p.token;
     }

@@ -195,8 +195,13 @@ interface IWebDomains {
             bytes32 node,
             string memory domain,
             bytes32 token,
-            bytes32 pendingToken
+            bytes32 pendingToken,
+            uint64[2] memory withdrawnAt
         );
+
+    function oracles() external view returns (address[2] memory);
+
+    function confirmedAt() external view returns (uint64[2] memory);
 
     function subdomains(
         bytes32 node

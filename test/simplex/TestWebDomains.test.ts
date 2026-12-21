@@ -326,6 +326,28 @@ describe('WebDomains', () => {
       expect((await info(domains, 'acme.com')).state).toBe(State.Verified)
     })
 
+    it('lists the tokens to check, with their withdrawals, until the grace period ends', async () => {
+      const { domains } = await load()
+      const token = await registered(domains, 'acme.com', alice.address)
+      await domains.write.withdraw([namehash('acme.com'), token], {
+        account: fluxOracleClient.account,
+      })
+      const [node, domain, current, pending, withdrawnAt] =
+        await domains.read.domainAt([0n])
+      expect([node, domain, current, pending]).toEqual([
+        namehash('acme.com'),
+        'acme.com',
+        token,
+        zeroHash,
+      ])
+      expect(withdrawnAt).toEqual([0n, await now()])
+
+      const { paidUntil } = await info(domains, 'acme.com')
+      await wait(paidUntil + 90n * DAY - (await now()) + 1n)
+      const [, , afterGrace, , none] = await domains.read.domainAt([0n])
+      expect([afterGrace, none]).toEqual([zeroHash, [0n, 0n]])
+    })
+
     it('takes confirmations and withdrawals from the oracles only', async () => {
       const { domains } = await load()
       await expect(
