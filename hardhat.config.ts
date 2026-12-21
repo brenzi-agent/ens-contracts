@@ -155,6 +155,26 @@ const config = {
       },
     ],
     overrides: {
+      'contracts/simplex/WebDomains.sol': {
+        version: '0.8.26',
+        settings: {
+          viaIR: true,
+          optimizer: {
+            enabled: true,
+            runs: 200,
+          },
+          metadata: {
+            bytecodeHash: 'ipfs',
+            useLiteralContent: true,
+          },
+          evmVersion: 'paris',
+          outputSelection: {
+            '*': {
+              '*': ['storageLayout'],
+            },
+          },
+        },
+      },
       'contracts/wrapper/NameWrapper.sol': {
         version: '0.8.17',
         settings: {
